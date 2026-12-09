@@ -17,6 +17,7 @@ import de.mossgrabers.framework.daw.IModel;
 import de.mossgrabers.framework.daw.clip.INoteClip;
 import de.mossgrabers.framework.daw.clip.IStepInfo;
 import de.mossgrabers.framework.daw.clip.NotePosition;
+import de.mossgrabers.framework.daw.data.IChannel;
 import de.mossgrabers.framework.daw.data.IDrumDevice;
 import de.mossgrabers.framework.daw.data.bank.IDrumPadBank;
 import de.mossgrabers.framework.utils.ButtonEvent;
@@ -100,7 +101,7 @@ public class DrumView extends AbstractDrumView<LaunchkeyMk3ControlSurface, Launc
                 for (int x = 0; x < 8; x++)
                 {
                     final int index = 8 * y + x;
-                    padGrid.lightEx (x, 1 - y, this.getDrumPadColor (index, drumPadBank, false));
+                    padGrid.lightEx (x, 1 - y, this.getLaunchkeyDrumPadColor (index, drumPadBank));
                 }
             }
             return;
@@ -212,5 +213,22 @@ public class DrumView extends AbstractDrumView<LaunchkeyMk3ControlSurface, Launc
     public boolean isPlayMode ()
     {
         return this.isPlayMode;
+    }
+
+
+    private int getLaunchkeyDrumPadColor (final int index, final IDrumPadBank drumPadBank)
+    {
+        final int offsetY = this.scales.getDrumOffset ();
+        if (this.keyManager.isKeyPressed (offsetY + index))
+            return this.model.getColorManager ().getColorIndex (AbstractDrumView.COLOR_PAD_PLAY);
+        if (this.selectedPad == index)
+            return this.model.getColorManager ().getColorIndex (AbstractDrumView.COLOR_PAD_SELECTED);
+        final IChannel drumPad = drumPadBank.getItem (index);
+        if (!drumPad.doesExist () || !drumPad.isActivated ())
+            return this.model.getColorManager ().getColorIndex (this.surface.getConfiguration ().isTurnOffEmptyDrumPads () ? AbstractDrumView.COLOR_PAD_OFF : AbstractDrumView.COLOR_PAD_NO_CONTENT);
+        if (drumPad.isMute () || drumPadBank.hasSoloedPads () && !drumPad.isSolo ())
+            return this.model.getColorManager ().getColorIndex (AbstractDrumView.COLOR_PAD_MUTED);
+        final int idx = LaunchkeyMk3ColorManager.toLaunchkeyColorIndex (drumPad.getColor ());
+        return idx > 0 ? idx : this.model.getColorManager ().getColorIndex (AbstractDrumView.COLOR_PAD_HAS_CONTENT);
     }
 }

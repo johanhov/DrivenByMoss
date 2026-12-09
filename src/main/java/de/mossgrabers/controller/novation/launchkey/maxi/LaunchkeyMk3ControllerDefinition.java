@@ -19,7 +19,7 @@ import de.mossgrabers.framework.utils.Pair;
  */
 public class LaunchkeyMk3ControllerDefinition extends DefaultControllerDefinition
 {
-    private static final UUID   EXTENSION_ID = UUID.fromString ("10CB5692-541C-4A5D-9EB4-07D80F34A02C");
+    private static final UUID   EXTENSION_ID = UUID.fromString ("8F4A2D19-7C3E-4B8A-9E61-5D2B8F0C49A3");
 
     private static final int [] KEY_SIZES    =
     {
@@ -36,7 +36,7 @@ public class LaunchkeyMk3ControllerDefinition extends DefaultControllerDefinitio
      */
     public LaunchkeyMk3ControllerDefinition ()
     {
-        super (EXTENSION_ID, "Launchkey Mk3", "Novation", 2, 1);
+        super (EXTENSION_ID, "Launchkey 49 Mk3 (Custom)", "Novation", 2, 1);
     }
 
 

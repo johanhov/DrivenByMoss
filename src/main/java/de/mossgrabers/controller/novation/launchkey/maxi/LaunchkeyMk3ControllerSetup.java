@@ -11,6 +11,7 @@ import java.util.function.IntSupplier;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.ButtonAreaCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.DeviceLockCommand;
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3ArrowCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3PlayCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
@@ -268,8 +269,10 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         // Scene buttons
         this.addButton (ButtonID.SCENE1, "Scene 1", new ViewButtonCommand<> (ButtonID.SCENE1, surface), LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE1, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.SCENE1));
         this.addButton (ButtonID.SCENE2, "Scene 2", new ViewButtonCommand<> (ButtonID.SCENE2, surface), LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE2, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.SCENE2));
-        this.addButton (surface, ButtonID.ARROW_UP, "Up", new ViewButtonCommand<> (ButtonID.ARROW_UP, surface), 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_ARROW_UP, -1, true, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.ARROW_UP));
-        this.addButton (surface, ButtonID.ARROW_DOWN, "Down", new ViewButtonCommand<> (ButtonID.ARROW_DOWN, surface), 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_ARROW_DOWN, -1, true, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.ARROW_DOWN));
+        final LaunchkeyMk3ArrowCommand arrowUpCommand = new LaunchkeyMk3ArrowCommand (ButtonID.ARROW_UP, this.model, surface);
+        this.addButton (surface, ButtonID.ARROW_UP, "Up", arrowUpCommand, 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_ARROW_UP, -1, true, arrowUpCommand::getButtonColor);
+        final LaunchkeyMk3ArrowCommand arrowDownCommand = new LaunchkeyMk3ArrowCommand (ButtonID.ARROW_DOWN, this.model, surface);
+        this.addButton (surface, ButtonID.ARROW_DOWN, "Down", arrowDownCommand, 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_ARROW_DOWN, -1, true, arrowDownCommand::getButtonColor);
         // Ignore redundant messages sent by arrow up/down buttons
         this.addDummyButton (ButtonID.F1, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE1);
         this.addDummyButton (ButtonID.F2, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE2);

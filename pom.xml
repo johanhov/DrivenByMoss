@@ -9,6 +9,7 @@
 	<version>26.7.2</version>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<bitwig.extension.directory>${project.basedir}/..</bitwig.extension.directory>
 	</properties>
 
 	<licenses>
@@ -106,7 +107,7 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>3.16.0</version>
 				<configuration>
-					<fork>true</fork>
+					<fork>false</fork>
 					<source>21</source>
 					<target>21</target>
 					<encoding>UTF-8</encoding>
@@ -204,7 +205,7 @@
 						</goals>
 						<configuration>
 							<sourceFile>${project.build.directory}/${project.build.finalName}.jar</sourceFile>
-							<destinationFile>${bitwig.extension.directory}/DrivenByMoss.bwextension</destinationFile>
+							<destinationFile>${bitwig.extension.directory}/Launchkey49Mk3Custom.bwextension</destinationFile>
 						</configuration>
 					</execution>
 				</executions>

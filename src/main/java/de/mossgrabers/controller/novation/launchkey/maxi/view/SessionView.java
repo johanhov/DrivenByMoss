@@ -13,11 +13,13 @@ import de.mossgrabers.framework.controller.ButtonID;
 import de.mossgrabers.framework.controller.color.ColorManager;
 import de.mossgrabers.framework.controller.grid.IPadGrid;
 import de.mossgrabers.framework.controller.grid.LightInfo;
+import de.mossgrabers.framework.daw.DAWColor;
 import de.mossgrabers.framework.daw.IModel;
 import de.mossgrabers.framework.daw.data.IScene;
 import de.mossgrabers.framework.daw.data.ISlot;
 import de.mossgrabers.framework.daw.data.ITrack;
 import de.mossgrabers.framework.daw.data.bank.ISceneBank;
+import de.mossgrabers.framework.daw.data.bank.ISlotBank;
 import de.mossgrabers.framework.daw.data.bank.ITrackBank;
 import de.mossgrabers.framework.mode.Modes;
 import de.mossgrabers.framework.utils.ButtonEvent;
@@ -133,6 +135,13 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
             if (this.isButtonCombination (ButtonID.UNDO))
             {
                 track.getSlotBank ().getItem (row).remove ();
+                return;
+            }
+
+            final ISlot slot = track.getSlotBank ().getItem (row);
+            if (velocity != 0 && this.surface.getConfiguration ().isStopPlayingClipOnPress () && (slot.isPlaying () || slot.isPlayingQueued ()) && !this.isAlternateFunction ())
+            {
+                track.stop (false);
                 return;
             }
 
@@ -323,6 +332,59 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
         if (scene.doesExist ())
             return scene.isSelected () ? AbstractSessionView.COLOR_SELECTED_SCENE : AbstractSessionView.COLOR_SCENE;
         return AbstractSessionView.COLOR_SCENE_OFF;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    protected void drawSessionGrid (final boolean ignoreFlipCheck)
+    {
+        final boolean flipSession = this.surface.getConfiguration ().isFlipSession ();
+        final ITrackBank tb = this.model.getCurrentTrackBank ();
+        final IPadGrid padGrid = this.surface.getPadGrid ();
+        for (int x = 0; x < this.columns; x++)
+        {
+            final ITrack track = tb.getItem (x);
+            final ISlotBank slotBank = track.getSlotBank ();
+            for (int y = 0; y < this.rows; y++)
+            {
+                final LightInfo color = this.getTrackPadColor (track, slotBank.getItem (y));
+                final int padX = flipSession ? y : x;
+                final int padY = (flipSession ? x : y) + this.getYOffset ();
+                padGrid.lightEx (padX, padY, color.getColor (), color.getBlinkColor (), color.isFast ());
+            }
+        }
+    }
+
+
+    private LightInfo getTrackPadColor (final ITrack track, final ISlot slot)
+    {
+        if (slot.isRecordingQueued ())
+            return this.clipColorIsRecordingQueued;
+
+        if (slot.isRecording ())
+            return this.clipColorIsRecording;
+
+        final int rawTrackColor = LaunchkeyMk3ColorManager.toLaunchkeyColorIndex (track.getColor ());
+        final int trackPlayColor = rawTrackColor > 0 ? rawTrackColor : LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_GREEN;
+
+        if (slot.isPlayingQueued () || slot.isStopQueued ())
+            return new LightInfo (LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLACK, trackPlayColor, true);
+
+        if (slot.isPlaying ())
+            return new LightInfo (trackPlayColor, trackPlayColor, false);
+
+        if (slot.hasContent ())
+        {
+            if (slot.isMuted ())
+                return new LightInfo (this.clipColorIsMuted.getColor (), -1, false);
+            final int slotColor = LaunchkeyMk3ColorManager.toLaunchkeyColorIndex (slot.getColor ());
+            final int blinkColor = this.clipColorHasContent.getBlinkColor ();
+            final int color = this.useClipColor && slotColor > 0 ? slotColor : (rawTrackColor > 0 ? rawTrackColor : this.clipColorHasContent.getColor ());
+            return new LightInfo (color, slot.isSelected () ? blinkColor : -1, this.clipColorHasContent.isFast ());
+        }
+
+        return slot.doesExist () && track.isRecArm () && this.surface.getConfiguration ().isDrawRecordStripe () ? this.clipColorIsRecArmed : this.clipColorHasNoContent;
     }
 
 

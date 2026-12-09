@@ -20,6 +20,13 @@ import de.mossgrabers.framework.daw.midi.ArpeggiatorMode;
  */
 public class LaunchkeyMk3Configuration extends AbstractConfiguration
 {
+    private static final String [] PLAYING_CLIP_OPTIONS =
+    {
+        "Retrigger",
+        "Stop"
+    };
+
+    private boolean                stopPlayingClipOnPress = false;
     /**
      * Constructor.
      *
@@ -54,5 +61,18 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         this.activateIncludeMasterSetting (globalSettings);
         this.activateNewClipLengthSetting (globalSettings);
         this.activateSelectClipOnLaunchSetting (globalSettings);
+
+        globalSettings.getEnumSetting ("Playing Clip Pad Action", CATEGORY_WORKFLOW, PLAYING_CLIP_OPTIONS, PLAYING_CLIP_OPTIONS[0]).addValueObserver (value -> this.stopPlayingClipOnPress = PLAYING_CLIP_OPTIONS[1].equals (value));
+    }
+
+
+    /**
+     * Should pressing a pad of an already playing clip stop the clip instead of retriggering it?
+     *
+     * @return True to stop, false to retrigger
+     */
+    public boolean isStopPlayingClipOnPress ()
+    {
+        return this.stopPlayingClipOnPress;
     }
 }
