@@ -38,7 +38,8 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
     /** Modes which can take over the first row of pads. */
     public static final List<Modes> PAD_MODES = List.of (Modes.REC_ARM, Modes.TRACK_SELECT, Modes.MUTE, Modes.SOLO, Modes.STOP_CLIP);
 
-    private Modes                   padMode   = null;
+    private Modes                   padMode              = null;
+    private boolean                 isAltSceneOnDown     = false;
 
 
     /**
@@ -208,14 +209,18 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
         {
             if (index == 1)
                 this.surface.getViewManager ().setActive (Views.CONTROL);
+            else
+                this.isAltSceneOnDown = this.isAlternateFunction ();
             return;
         }
 
         if (event == ButtonEvent.UP)
         {
+            final boolean isAlternate = this.isAlternateFunction () || this.isAltSceneOnDown;
+            this.isAltSceneOnDown = false;
             final IScene scene = sceneBank.getItem (index);
             scene.select ();
-            scene.launch (true, false);
+            scene.launch (true, isAlternate);
         }
     }
 
@@ -392,9 +397,16 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
     @Override
     protected boolean isAlternateFunction ()
     {
-        final boolean isPressed = this.surface.isPressed (ButtonID.REPEAT);
-        if (isPressed)
+        if (this.surface.isPressed (ButtonID.METRONOME))
+        {
+            this.surface.setTriggerConsumed (ButtonID.METRONOME);
+            return true;
+        }
+        if (this.surface.isPressed (ButtonID.REPEAT))
+        {
             this.surface.setTriggerConsumed (ButtonID.REPEAT);
-        return isPressed;
+            return true;
+        }
+        return false;
     }
 }
