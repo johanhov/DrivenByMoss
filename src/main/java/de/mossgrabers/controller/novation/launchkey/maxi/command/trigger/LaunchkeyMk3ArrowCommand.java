@@ -4,9 +4,6 @@
 
 package de.mossgrabers.controller.novation.launchkey.maxi.command.trigger;
 
-import java.util.List;
-import java.util.Locale;
-
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
@@ -25,23 +22,21 @@ import de.mossgrabers.framework.utils.ButtonEvent;
 
 
 /**
- * Command for the Up/Down arrow buttons next to the pads. When a u-he synth is active, Up/Down
- * sends Up/Down arrow key events to navigate presets directly inside the u-he plugin browser
- * unless Shift is held, in which case Shift + Up/Down performs the original view action (e.g.
- * scrolling scenes).
+ * Command for the Up/Down arrow buttons next to the pads. When a plugin window is open (or the
+ * Bitwig browser is active), Up/Down sends Up/Down arrow key events to navigate presets unless
+ * Loop is held, in which case Loop + Up/Down performs the original view action (e.g. scrolling
+ * scenes).
  *
  * @author Jürgen Moßgraber
  */
 public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
-    private static final List<String> UHE_SYNTH_NAMES = List.of ("diva", "hive", "repro", "zebra", "bazille", "ace", "podolski", "tyrell", "triple cheese", "triplecheese", "zebralette", "filterscape", "u-he", "uhe");
+    private static final short KVK_DOWN_ARROW        = 0x7D;
+    private static final short KVK_UP_ARROW          = 0x7E;
+    private static final int   KCG_HID_TAP           = 0;
 
-    private static final short        KVK_DOWN_ARROW  = 0x7D;
-    private static final short        KVK_UP_ARROW    = 0x7E;
-    private static final int          KCG_HID_TAP     = 0;
-
-    private final ButtonID            buttonID;
-    private boolean                   modifierPressedOnDown = false;
+    private final ButtonID     buttonID;
+    private boolean            modifierPressedOnDown = false;
 
 
     private interface CoreGraphics extends Library
@@ -112,15 +107,10 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
             return;
         }
 
-        if (this.isUheSynthActive ())
+        if (this.isPluginWindowOpen ())
         {
             if (event == ButtonEvent.DOWN)
-            {
-                final ICursorDevice cursorDevice = this.model.getCursorDevice ();
-                if (!cursorDevice.isWindowOpen ())
-                    cursorDevice.toggleWindowOpen ();
                 sendMacArrowKey (this.buttonID == ButtonID.ARROW_UP ? KVK_UP_ARROW : KVK_DOWN_ARROW);
-            }
             return;
         }
 
@@ -136,7 +126,7 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
      */
     public int getButtonColor ()
     {
-        if (!this.surface.isPressed (ButtonID.REPEAT) && (this.model.getBrowser ().isActive () || this.isUheSynthActive ()))
+        if (!this.surface.isPressed (ButtonID.REPEAT) && (this.model.getBrowser ().isActive () || this.isPluginWindowOpen ()))
             return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_SKY_HI;
 
         final IView activeView = this.surface.getViewManager ().getActive ();
@@ -144,23 +134,10 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
     }
 
 
-    private boolean isUheSynthActive ()
+    private boolean isPluginWindowOpen ()
     {
         final ICursorDevice cursorDevice = this.model.getCursorDevice ();
-        if (!cursorDevice.doesExist () || !cursorDevice.isPlugin ())
-            return false;
-
-        final String name = cursorDevice.getName ();
-        if (name == null || name.isEmpty ())
-            return false;
-
-        final String lower = name.toLowerCase (Locale.US);
-        for (final String synth: UHE_SYNTH_NAMES)
-        {
-            if (lower.contains (synth))
-                return true;
-        }
-        return false;
+        return cursorDevice.doesExist () && cursorDevice.isPlugin () && cursorDevice.isWindowOpen ();
     }
 
 
