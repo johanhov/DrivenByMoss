@@ -151,4 +151,13 @@ public class PadModeSelectView extends AbstractView<LaunchkeyMk3ControlSurface, 
     {
         this.isConsumed = false;
     }
+
+
+    /**
+     * Mark the Scene 2 press as consumed so releasing it does not launch Scene 2.
+     */
+    public void setConsumed ()
+    {
+        this.isConsumed = true;
+    }
 }
