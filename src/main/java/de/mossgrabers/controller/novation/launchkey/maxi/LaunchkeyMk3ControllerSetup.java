@@ -13,6 +13,7 @@ import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.ButtonA
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.DeviceLockCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3ArrowCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3PlayCommand;
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3Scene1Command;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3Display;
@@ -267,7 +268,8 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.addButton (ButtonID.MOVE_TRACK_RIGHT, "Next", new SelectPrevNextTrackCommand<> (this.model, surface, false), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_TRACK_RIGHT);
 
         // Scene buttons
-        this.addButton (ButtonID.SCENE1, "Scene 1", new ViewButtonCommand<> (ButtonID.SCENE1, surface), LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE1, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.SCENE1));
+        final LaunchkeyMk3Scene1Command scene1Command = new LaunchkeyMk3Scene1Command (this.model, surface);
+        this.addButton (ButtonID.SCENE1, "Scene 1", scene1Command, LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE1, scene1Command::getButtonColor);
         this.addButton (ButtonID.SCENE2, "Scene 2", new ViewButtonCommand<> (ButtonID.SCENE2, surface), LaunchkeyMk3ControlSurface.LAUNCHKEY_SCENE2, new FeatureGroupButtonColorSupplier (viewManager, ButtonID.SCENE2));
         final LaunchkeyMk3ArrowCommand arrowUpCommand = new LaunchkeyMk3ArrowCommand (ButtonID.ARROW_UP, this.model, surface);
         this.addButton (surface, ButtonID.ARROW_UP, "Up", arrowUpCommand, 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_ARROW_UP, -1, true, arrowUpCommand::getButtonColor);

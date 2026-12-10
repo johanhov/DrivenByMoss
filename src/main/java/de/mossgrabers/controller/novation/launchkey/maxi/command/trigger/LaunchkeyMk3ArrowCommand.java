@@ -31,7 +31,7 @@ import de.mossgrabers.framework.utils.ButtonEvent;
  */
 public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
-    private static final short KVK_RETURN            = 0x24;
+    public static final short  KVK_RETURN            = 0x24;
     private static final short KVK_DOWN_ARROW        = 0x7D;
     private static final short KVK_UP_ARROW          = 0x7E;
     private static final int   KCG_HID_TAP           = 0;
@@ -108,7 +108,7 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
             return;
         }
 
-        if (this.isPluginWindowOpen ())
+        if (isPluginWindowOpen (this.model))
         {
             if (event == ButtonEvent.DOWN)
                 sendMacKey (this.buttonID == ButtonID.ARROW_UP ? KVK_UP_ARROW : KVK_DOWN_ARROW);
@@ -129,7 +129,7 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
      */
     public int getButtonColor ()
     {
-        if (!this.surface.isPressed (ButtonID.REPEAT) && (this.model.getBrowser ().isActive () || this.isPluginWindowOpen ()))
+        if (!this.surface.isPressed (ButtonID.REPEAT) && (this.model.getBrowser ().isActive () || isPluginWindowOpen (this.model)))
             return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_SKY_HI;
 
         final IView activeView = this.surface.getViewManager ().getActive ();
@@ -137,14 +137,25 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
     }
 
 
-    private boolean isPluginWindowOpen ()
+    /**
+     * Check whether the currently selected device is a plugin with an open window.
+     *
+     * @param model The model
+     * @return True if a plugin window is open
+     */
+    public static boolean isPluginWindowOpen (final IModel model)
     {
-        final ICursorDevice cursorDevice = this.model.getCursorDevice ();
+        final ICursorDevice cursorDevice = model.getCursorDevice ();
         return cursorDevice.doesExist () && cursorDevice.isPlugin () && cursorDevice.isWindowOpen ();
     }
 
 
-    private static void sendMacKey (final short keyCode)
+    /**
+     * Send a macOS virtual key press/release via CoreGraphics.
+     *
+     * @param keyCode The macOS virtual key code
+     */
+    public static void sendMacKey (final short keyCode)
     {
         try
         {
