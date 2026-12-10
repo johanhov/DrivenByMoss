@@ -4,7 +4,9 @@
 
 package de.mossgrabers.controller.novation.launchkey.maxi.view;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
@@ -40,6 +42,8 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
 
     private Modes                   padMode              = null;
     private boolean                 isAltSceneOnDown     = false;
+    private final Set<Integer>      pendingStopNotes     = new HashSet<> ();
+    private final Set<Integer>      retriggeredNotes     = new HashSet<> ();
 
 
     /**
@@ -140,10 +144,27 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
             }
 
             final ISlot slot = track.getSlotBank ().getItem (row);
-            if (velocity != 0 && this.surface.getConfiguration ().isStopPlayingClipOnPress () && (slot.isPlaying () || slot.isPlayingQueued ()) && !this.isAlternateFunction ())
+            if (this.surface.getConfiguration ().isStopPlayingClipOnPress () && !this.isAlternateFunction ())
             {
-                track.stop (false);
-                return;
+                final Integer noteKey = Integer.valueOf (note);
+                if (velocity != 0 && (slot.isPlaying () || slot.isPlayingQueued ()))
+                {
+                    this.pendingStopNotes.add (noteKey);
+                    return;
+                }
+                if (velocity == 0)
+                {
+                    if (this.pendingStopNotes.remove (noteKey))
+                    {
+                        track.stop (false);
+                        return;
+                    }
+                    if (this.retriggeredNotes.remove (noteKey))
+                    {
+                        slot.launch (false, false);
+                        return;
+                    }
+                }
             }
 
             super.onGridNote (note, velocity);
@@ -159,8 +180,22 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
     {
         final Pair<Integer, Integer> padPos = this.getPad (note);
         final int row = padPos.getValue ().intValue ();
+        final int column = padPos.getKey ().intValue ();
         if (row == 0 || this.padMode == null)
+        {
+            final Integer noteKey = Integer.valueOf (note);
+            if (this.pendingStopNotes.remove (noteKey))
+            {
+                final ITrack track = this.model.getCurrentTrackBank ().getItem (column);
+                final ISlot slot = track.getSlotBank ().getItem (row);
+                this.retriggeredNotes.add (noteKey);
+                if (this.doSelectClipOnLaunch ())
+                    slot.select ();
+                slot.launch (true, this.isAlternateFunction ());
+                return;
+            }
             super.onGridNoteLongPress (note);
+        }
     }
 
 
