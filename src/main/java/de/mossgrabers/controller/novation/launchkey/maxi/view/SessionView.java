@@ -42,7 +42,7 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
 
     private Modes                   padMode              = null;
     private boolean                 isAltSceneOnDown     = false;
-    private final Set<Integer>      pendingStopNotes     = new HashSet<> ();
+    private final Set<Integer>      pendingPlayingNotes  = new HashSet<> ();
     private final Set<Integer>      retriggeredNotes     = new HashSet<> ();
 
 
@@ -144,19 +144,25 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
             }
 
             final ISlot slot = track.getSlotBank ().getItem (row);
-            if (this.surface.getConfiguration ().isStopPlayingClipOnPress () && !this.isAlternateFunction ())
+            if (!this.isAlternateFunction ())
             {
                 final Integer noteKey = Integer.valueOf (note);
                 if (velocity != 0 && (slot.isPlaying () || slot.isPlayingQueued ()))
                 {
-                    this.pendingStopNotes.add (noteKey);
+                    this.pendingPlayingNotes.add (noteKey);
                     return;
                 }
                 if (velocity == 0)
                 {
-                    if (this.pendingStopNotes.remove (noteKey))
+                    if (this.pendingPlayingNotes.remove (noteKey))
                     {
-                        track.stop (false);
+                        if (this.surface.getConfiguration ().isStopPlayingClipOnPress ())
+                            track.stop (false);
+                        else
+                        {
+                            this.retriggerSlot (slot, false);
+                            slot.launch (false, false);
+                        }
                         return;
                     }
                     if (this.retriggeredNotes.remove (noteKey))
@@ -184,18 +190,28 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
         if (row == 0 || this.padMode == null)
         {
             final Integer noteKey = Integer.valueOf (note);
-            if (this.pendingStopNotes.remove (noteKey))
+            if (this.pendingPlayingNotes.remove (noteKey))
             {
                 final ITrack track = this.model.getCurrentTrackBank ().getItem (column);
-                final ISlot slot = track.getSlotBank ().getItem (row);
-                this.retriggeredNotes.add (noteKey);
-                if (this.doSelectClipOnLaunch ())
-                    slot.select ();
-                slot.launch (true, this.isAlternateFunction ());
+                if (this.surface.getConfiguration ().isStopPlayingClipOnPress ())
+                {
+                    this.retriggeredNotes.add (noteKey);
+                    this.retriggerSlot (track.getSlotBank ().getItem (row), this.isAlternateFunction ());
+                }
+                else
+                    track.stop (false);
                 return;
             }
             super.onGridNoteLongPress (note);
         }
+    }
+
+
+    private void retriggerSlot (final ISlot slot, final boolean isAlternate)
+    {
+        if (this.doSelectClipOnLaunch ())
+            slot.select ();
+        slot.launch (true, isAlternate);
     }
 
 
