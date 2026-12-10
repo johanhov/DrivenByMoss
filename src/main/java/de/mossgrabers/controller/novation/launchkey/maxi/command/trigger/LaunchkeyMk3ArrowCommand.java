@@ -31,6 +31,7 @@ import de.mossgrabers.framework.utils.ButtonEvent;
  */
 public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
+    private static final short KVK_RETURN            = 0x24;
     private static final short KVK_DOWN_ARROW        = 0x7D;
     private static final short KVK_UP_ARROW          = 0x7E;
     private static final int   KCG_HID_TAP           = 0;
@@ -110,7 +111,9 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
         if (this.isPluginWindowOpen ())
         {
             if (event == ButtonEvent.DOWN)
-                sendMacArrowKey (this.buttonID == ButtonID.ARROW_UP ? KVK_UP_ARROW : KVK_DOWN_ARROW);
+                sendMacKey (this.buttonID == ButtonID.ARROW_UP ? KVK_UP_ARROW : KVK_DOWN_ARROW);
+            else if (event == ButtonEvent.LONG)
+                sendMacKey (KVK_RETURN);
             return;
         }
 
@@ -141,7 +144,7 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
     }
 
 
-    private static void sendMacArrowKey (final short keyCode)
+    private static void sendMacKey (final short keyCode)
     {
         try
         {
