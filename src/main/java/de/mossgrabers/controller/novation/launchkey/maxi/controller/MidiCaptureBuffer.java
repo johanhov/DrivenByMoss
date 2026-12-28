@@ -12,21 +12,27 @@ import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.ptr.PointerByReference;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import de.mossgrabers.framework.daw.ITransport;
 
 
 /**
- * Thread-safe retrospective MIDI capture buffer that records recent notes from both the Launchkey
- * 49 Mk3 keyboard and the Osmose CE 61 play port (passively via macOS CoreMIDI through JNA so
- * Bitwig's exclusive MIDI port lock on Osmose CE 61 is not disturbed).
+ * Thread-safe retrospective MIDI capture buffer that records recent notes from the Launchkey 49 Mk3
+ * keyboard and any selected external macOS CoreMIDI sources (passively via JNA so Bitwig's
+ * exclusive MIDI port locks are not disturbed).
  *
  * @author Jürgen Moßgraber
  */
@@ -36,6 +42,9 @@ public class MidiCaptureBuffer
     private static final double          PHRASE_GAP_MS             = 2_500.0;
     private static final double          MAX_PHRASE_SPAN_MS        = 32_000.0;
     private static final int             K_CF_STRING_ENCODING_UTF8 = 0x08000100;
+    private static final long            HOTPLUG_CHECK_INTERVAL_NS = 2_000_000_000L;
+    private static final Path            KNOWN_SOURCES_FILE        = Path.of (System.getProperty ("user.home"), "Library", "Application Support", "Bitwig", "Bitwig Studio", "launchkey49-capture-sources.txt");
+    private static final Set<String>     KNOWN_SOURCES_CACHE       = new LinkedHashSet<> ();
     private static final boolean         IS_MAC                    = System.getProperty ("os.name", "").toLowerCase (Locale.ROOT).contains ("mac");
     private static final boolean         IS_ARM64;
 
@@ -50,7 +59,10 @@ public class MidiCaptureBuffer
     private final boolean []             sustainDown               = new boolean [16];
 
     private final Object                 midiLock                  = new Object ();
-    private final Set<Integer>           connectedSources          = new HashSet<> ();
+    private final Map<Integer, String>   connectedSources          = new HashMap<> ();
+    private final Set<String>            enabledExternalSources    = new HashSet<> ();
+    private volatile boolean             captureAllSources         = true;
+    private volatile boolean             captureLaunchkey          = true;
     private int                          midiClient                = 0;
     private int                          midiPort                  = 0;
     private MIDIReadProc                 readProc                  = null;
@@ -59,6 +71,8 @@ public class MidiCaptureBuffer
     private volatile boolean             cachedPlaying             = false;
     private volatile double              cachedBeatPosition        = 0.0;
     private volatile long                cachedBeatTimestampNs     = System.nanoTime ();
+    private volatile long                lastHotplugCheckNs        = 0L;
+    private volatile long                lastSourceCount           = -1L;
 
 
     private interface CoreFoundation extends Library
@@ -168,7 +182,22 @@ public class MidiCaptureBuffer
             this.cachedTempo = tempo;
         this.cachedPlaying = transport.isPlaying ();
         this.cachedBeatPosition = transport.getPlayPosition ();
-        this.cachedBeatTimestampNs = System.nanoTime ();
+        final long nowNs = System.nanoTime ();
+        this.cachedBeatTimestampNs = nowNs;
+
+        if (IS_MAC && this.midiPort != 0 && nowNs - this.lastHotplugCheckNs >= HOTPLUG_CHECK_INTERVAL_NS)
+        {
+            this.lastHotplugCheckNs = nowNs;
+            try
+            {
+                if (CoreMIDI.INSTANCE.MIDIGetNumberOfSources () != this.lastSourceCount)
+                    this.connectExternalMidi ();
+            }
+            catch (final Throwable ex)
+            {
+                // Ignore CoreMIDI polling errors
+            }
+        }
     }
 
 
@@ -182,7 +211,22 @@ public class MidiCaptureBuffer
 
 
     /**
-     * Handle an incoming short MIDI message from Launchkey or Osmose CE.
+     * Handle an incoming short MIDI message from the Launchkey keyboard, honoring the configured
+     * source selection.
+     *
+     * @param status The MIDI status byte
+     * @param data1 Data byte 1
+     * @param data2 Data byte 2
+     */
+    public void onLaunchkeyMidi (final int status, final int data1, final int data2)
+    {
+        if (this.captureAllSources || this.captureLaunchkey)
+            this.onMidi (status, data1, data2);
+    }
+
+
+    /**
+     * Handle an incoming short MIDI message from Launchkey or an external MIDI source.
      *
      * @param status The MIDI status byte
      * @param data1 Data byte 1
@@ -329,9 +373,157 @@ public class MidiCaptureBuffer
     }
 
 
+    private static Set<String> loadKnownSources ()
+    {
+        final Set<String> result = new LinkedHashSet<> ();
+        try
+        {
+            if (Files.isRegularFile (KNOWN_SOURCES_FILE))
+            {
+                for (final String rawLine: Files.readAllLines (KNOWN_SOURCES_FILE, StandardCharsets.UTF_8))
+                {
+                    final String line = rawLine.trim ();
+                    if (!line.isEmpty () && !isExcludedSource (line, line, ""))
+                        result.add (line);
+                }
+            }
+        }
+        catch (final Throwable ex)
+        {
+            // Ignore unreadable cache file
+        }
+        return result;
+    }
+
+
+    private static void persistKnownSources (final Set<String> discovered)
+    {
+        if (discovered == null || discovered.isEmpty ())
+            return;
+        synchronized (KNOWN_SOURCES_CACHE)
+        {
+            if (KNOWN_SOURCES_CACHE.isEmpty ())
+                KNOWN_SOURCES_CACHE.addAll (loadKnownSources ());
+
+            boolean changed = false;
+            for (final String raw: discovered)
+            {
+                final String name = raw == null ? "" : raw.trim ();
+                if (!name.isEmpty () && !isExcludedSource (name, name, "") && KNOWN_SOURCES_CACHE.add (name))
+                    changed = true;
+            }
+            if (!changed)
+                return;
+            try
+            {
+                final Path parent = KNOWN_SOURCES_FILE.getParent ();
+                if (parent != null)
+                    Files.createDirectories (parent);
+                Files.write (KNOWN_SOURCES_FILE, KNOWN_SOURCES_CACHE, StandardCharsets.UTF_8);
+            }
+            catch (final Throwable ex)
+            {
+                // Ignore unwritable cache file
+            }
+        }
+    }
+
+
     /**
-     * Passively connect to the Osmose CE 61 play source via macOS CoreMIDI (JNA). This does not
-     * claim Bitwig's exclusive MIDI port lock.
+     * List available external macOS CoreMIDI input source display names, excluding Launchkey and
+     * DAW-control ports. Also includes previously discovered sources loaded from disk so devices
+     * powered on after Bitwig starts still appear in controller settings.
+     *
+     * @return The list of selectable external source display names
+     */
+    public static List<String> listExternalSources ()
+    {
+        if (!IS_MAC)
+            return Collections.emptyList ();
+
+        CoreFoundation cf = null;
+        Pointer propDisplayName = null;
+        Pointer propName = null;
+        Pointer propModel = null;
+        final Set<String> sources = loadKnownSources ();
+        try
+        {
+            cf = CoreFoundation.INSTANCE;
+            final CoreMIDI cm = CoreMIDI.INSTANCE;
+            propDisplayName = cf.CFStringCreateWithCString (Pointer.NULL, "displayName", K_CF_STRING_ENCODING_UTF8);
+            propName = cf.CFStringCreateWithCString (Pointer.NULL, "name", K_CF_STRING_ENCODING_UTF8);
+            propModel = cf.CFStringCreateWithCString (Pointer.NULL, "model", K_CF_STRING_ENCODING_UTF8);
+
+            final long numSources = cm.MIDIGetNumberOfSources ();
+            for (long i = 0; i < numSources; i++)
+            {
+                final int src = cm.MIDIGetSource (i);
+                if (src == 0)
+                    continue;
+                final String name = getStringProperty (cf, cm, src, propName);
+                final String displayNameRaw = getStringProperty (cf, cm, src, propDisplayName);
+                final String displayName = displayNameRaw.isEmpty () ? name : displayNameRaw;
+                final String model = getStringProperty (cf, cm, src, propModel);
+                if (displayName.isEmpty () || isExcludedSource (displayName, name, model))
+                    continue;
+                sources.add (displayName);
+            }
+        }
+        catch (final Throwable ex)
+        {
+            // Keep any previously known sources loaded from disk
+        }
+        finally
+        {
+            if (cf != null)
+            {
+                if (propDisplayName != null)
+                    cf.CFRelease (propDisplayName);
+                if (propName != null)
+                    cf.CFRelease (propName);
+                if (propModel != null)
+                    cf.CFRelease (propModel);
+            }
+        }
+        persistKnownSources (sources);
+        return new ArrayList<> (sources);
+    }
+
+
+    private static boolean isExcludedSource (final String displayName, final String name, final String model)
+    {
+        final String d = displayName.toLowerCase (Locale.ROOT);
+        final String n = name.toLowerCase (Locale.ROOT);
+        final String m = model.toLowerCase (Locale.ROOT);
+        return d.contains ("lkmk3") || n.contains ("lkmk3") || d.contains ("launchkey") || m.contains ("launchkey") || d.contains ("daw control") || n.contains ("daw control") || d.contains ("daw out") || n.contains ("daw out");
+    }
+
+
+    /**
+     * Update which MIDI sources should be captured and apply changes immediately.
+     *
+     * @param allSources True to capture from all eligible MIDI inputs
+     * @param launchkey True to capture from the Launchkey keyboard when not capturing all sources
+     * @param externalSources The display names of external CoreMIDI sources to capture when not
+     *            capturing all sources
+     */
+    public void configureSources (final boolean allSources, final boolean launchkey, final Set<String> externalSources)
+    {
+        synchronized (this.midiLock)
+        {
+            this.captureAllSources = allSources;
+            this.captureLaunchkey = launchkey;
+            this.enabledExternalSources.clear ();
+            if (externalSources != null)
+                this.enabledExternalSources.addAll (externalSources);
+        }
+        this.connectExternalMidi ();
+    }
+
+
+    /**
+     * Passively connect to (and disconnect from) external macOS CoreMIDI sources via JNA according
+     * to the configured selection. This does not claim Bitwig's exclusive MIDI port locks.
      */
     public void connectExternalMidi ()
     {
@@ -340,8 +532,8 @@ public class MidiCaptureBuffer
 
         synchronized (this.midiLock)
         {
+            Pointer propDisplayName = null;
             Pointer propName = null;
-            Pointer propManufacturer = null;
             Pointer propModel = null;
             CoreFoundation cf = null;
             try
@@ -371,7 +563,7 @@ public class MidiCaptureBuffer
                 {
                     // Keep strong field reference so JNA does not garbage-collect the callback
                     this.readProc = (pktlist, readProcRefCon, srcConnRefCon) -> this.handleMidiPacketList (pktlist);
-                    final Pointer portName = cf.CFStringCreateWithCString (Pointer.NULL, "OsmoseCaptureIn", K_CF_STRING_ENCODING_UTF8);
+                    final Pointer portName = cf.CFStringCreateWithCString (Pointer.NULL, "LaunchkeyCaptureIn", K_CF_STRING_ENCODING_UTF8);
                     final IntByReference portRef = new IntByReference ();
                     try
                     {
@@ -390,26 +582,55 @@ public class MidiCaptureBuffer
                     }
                 }
 
+                propDisplayName = cf.CFStringCreateWithCString (Pointer.NULL, "displayName", K_CF_STRING_ENCODING_UTF8);
                 propName = cf.CFStringCreateWithCString (Pointer.NULL, "name", K_CF_STRING_ENCODING_UTF8);
-                propManufacturer = cf.CFStringCreateWithCString (Pointer.NULL, "manufacturer", K_CF_STRING_ENCODING_UTF8);
                 propModel = cf.CFStringCreateWithCString (Pointer.NULL, "model", K_CF_STRING_ENCODING_UTF8);
 
+                final Map<Integer, String> wantedSources = new HashMap<> ();
+                final Set<String> liveNames = new LinkedHashSet<> ();
                 final long numSources = cm.MIDIGetNumberOfSources ();
+                this.lastSourceCount = numSources;
                 for (long i = 0; i < numSources; i++)
                 {
                     final int src = cm.MIDIGetSource (i);
-                    if (src == 0 || this.connectedSources.contains (Integer.valueOf (src)))
+                    if (src == 0)
                         continue;
 
-                    final String mfg = getStringProperty (cf, cm, src, propManufacturer).toLowerCase (Locale.ROOT);
-                    final String model = getStringProperty (cf, cm, src, propModel).toLowerCase (Locale.ROOT);
-                    final String name = getStringProperty (cf, cm, src, propName).toLowerCase (Locale.ROOT);
+                    final String name = getStringProperty (cf, cm, src, propName);
+                    final String displayNameRaw = getStringProperty (cf, cm, src, propDisplayName);
+                    final String displayName = displayNameRaw.isEmpty () ? name : displayNameRaw;
+                    final String model = getStringProperty (cf, cm, src, propModel);
 
-                    if ((mfg.contains ("expressive") || model.contains ("osmose")) && name.contains ("play") && !name.contains ("din") && !name.contains ("daw"))
+                    if (displayName.isEmpty () || isExcludedSource (displayName, name, model))
+                        continue;
+
+                    liveNames.add (displayName);
+                    if (this.captureAllSources || this.enabledExternalSources.contains (displayName))
+                        wantedSources.put (Integer.valueOf (src), displayName);
+                }
+                if (!liveNames.isEmpty ())
+                    persistKnownSources (liveNames);
+
+                // Disconnect sources that are no longer wanted or no longer present
+                final Iterator<Map.Entry<Integer, String>> it = this.connectedSources.entrySet ().iterator ();
+                while (it.hasNext ())
+                {
+                    final Map.Entry<Integer, String> entry = it.next ();
+                    if (!wantedSources.containsKey (entry.getKey ()))
                     {
-                        if (cm.MIDIPortConnectSource (this.midiPort, src, Pointer.NULL) == 0)
-                            this.connectedSources.add (Integer.valueOf (src));
+                        cm.MIDIPortDisconnectSource (this.midiPort, entry.getKey ().intValue ());
+                        it.remove ();
                     }
+                }
+
+                // Connect newly wanted sources
+                for (final Map.Entry<Integer, String> entry: wantedSources.entrySet ())
+                {
+                    final Integer srcObj = entry.getKey ();
+                    if (this.connectedSources.containsKey (srcObj))
+                        continue;
+                    if (cm.MIDIPortConnectSource (this.midiPort, srcObj.intValue (), Pointer.NULL) == 0)
+                        this.connectedSources.put (srcObj, entry.getValue ());
                 }
             }
             catch (final Throwable ex)
@@ -420,10 +641,10 @@ public class MidiCaptureBuffer
             {
                 if (cf != null)
                 {
+                    if (propDisplayName != null)
+                        cf.CFRelease (propDisplayName);
                     if (propName != null)
                         cf.CFRelease (propName);
-                    if (propManufacturer != null)
-                        cf.CFRelease (propManufacturer);
                     if (propModel != null)
                         cf.CFRelease (propModel);
                 }
@@ -433,7 +654,7 @@ public class MidiCaptureBuffer
 
 
     /**
-     * Re-scan and connect any newly appeared Osmose CE 61 play CoreMIDI source.
+     * Re-scan and connect any newly appeared CoreMIDI sources matching the current selection.
      */
     public void ensureExternalMidiConnected ()
     {
@@ -456,7 +677,7 @@ public class MidiCaptureBuffer
                 final CoreMIDI cm = CoreMIDI.INSTANCE;
                 if (this.midiPort != 0)
                 {
-                    for (final Integer src: this.connectedSources)
+                    for (final Integer src: this.connectedSources.keySet ())
                         cm.MIDIPortDisconnectSource (this.midiPort, src.intValue ());
                     cm.MIDIPortDispose (this.midiPort);
                 }

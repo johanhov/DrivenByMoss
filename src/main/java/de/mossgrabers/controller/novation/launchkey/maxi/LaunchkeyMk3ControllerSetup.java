@@ -168,7 +168,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
                 "B?01??" /* Modulation */, "C?????" /* Program change */,
                 "B?40??" /* Sustain pedal */, "D?????" /* Channel After-touch */,
                 "E?????" /* Pitch-bend */);
-        inputKeys.setMidiCallback (this.midiCaptureBuffer::onMidi);
+        inputKeys.setMidiCallback (this.midiCaptureBuffer::onLaunchkeyMidi);
 
         final LaunchkeyMk3ControlSurface surface = new LaunchkeyMk3ControlSurface (this.host, this.colorManager, this.configuration, output, input);
         this.surfaces.add (surface);
@@ -185,6 +185,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
 
         this.createScaleObservers (this.configuration);
         this.configuration.registerDeactivatedItemsHandler (this.model);
+        this.configuration.setCaptureSourcesChangedListener (this::applyCaptureMidiSettings);
 
         this.activateBrowserObserver (Views.BROWSER);
     }
@@ -569,7 +570,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         surface.setKnobMode (LaunchkeyMk3ControlSurface.KNOB_MODE_VOLUME);
         surface.setPadMode (LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
 
-        this.midiCaptureBuffer.connectExternalMidi ();
+        this.applyCaptureMidiSettings ();
 
         // Switch the Launchkey to DAW mode and wait until it is ready
         this.host.scheduleTask (() -> {
@@ -610,6 +611,12 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.midiCaptureBuffer.updateTransport (this.model.getTransport ());
         if (this.isReady && this.getSurface ().isDAWConnected ())
             super.flush ();
+    }
+
+
+    private void applyCaptureMidiSettings ()
+    {
+        this.midiCaptureBuffer.configureSources (this.configuration.isCaptureAllSources (), this.configuration.isCaptureLaunchkeyKeyboard (), this.configuration.getEnabledExternalCaptureSources ());
     }
 
 

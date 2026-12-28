@@ -4,9 +4,14 @@
 
 package de.mossgrabers.controller.novation.launchkey.maxi;
 
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
+import de.mossgrabers.controller.novation.launchkey.maxi.controller.MidiCaptureBuffer;
 import de.mossgrabers.framework.configuration.AbstractConfiguration;
 import de.mossgrabers.framework.configuration.ISettingsUI;
 import de.mossgrabers.framework.controller.valuechanger.IValueChanger;
@@ -22,6 +27,8 @@ import de.mossgrabers.framework.mode.Modes;
  */
 public class LaunchkeyMk3Configuration extends AbstractConfiguration
 {
+    private static final String    CATEGORY_CAPTURE_MIDI                 = "Capture MIDI";
+
     private static final String [] PLAYING_CLIP_OPTIONS =
     {
         "Retrigger",
@@ -42,10 +49,20 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         "Send 2"
     };
 
+    private static final String [] CAPTURE_SOURCES_OPTIONS =
+    {
+        "All MIDI Inputs",
+        "Selected Below"
+    };
+
     private boolean                stopPlayingClipOnPress                = false;
     private boolean                pluginWindowPresetNavigation          = true;
     private boolean                autoSelectFirstPresetOnCollectionChange = true;
     private String                 defaultFaderMode                      = DEFAULT_FADER_MODE_OPTIONS[0];
+    private boolean                captureAllSources                     = true;
+    private boolean                captureLaunchkeyKeyboard              = true;
+    private final Set<String>      enabledExternalCaptureSources         = new LinkedHashSet<> ();
+    private Runnable               captureSourcesChangedListener         = null;
     /**
      * Constructor.
      *
@@ -85,6 +102,34 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         globalSettings.getEnumSetting ("Plugin Window Preset Navigation", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.pluginWindowPresetNavigation = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
         globalSettings.getEnumSetting ("Auto-Select First Preset on Collection Change", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.autoSelectFirstPresetOnCollectionChange = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
         globalSettings.getEnumSetting ("Default Fader Mode", CATEGORY_WORKFLOW, DEFAULT_FADER_MODE_OPTIONS, DEFAULT_FADER_MODE_OPTIONS[0]).addValueObserver (value -> this.defaultFaderMode = value);
+
+        // ----------------------------------------------------------------
+        // Capture MIDI
+
+        globalSettings.getEnumSetting ("Capture Sources", CATEGORY_CAPTURE_MIDI, CAPTURE_SOURCES_OPTIONS, CAPTURE_SOURCES_OPTIONS[0]).addValueObserver (value -> {
+            this.captureAllSources = CAPTURE_SOURCES_OPTIONS[0].equals (value);
+            this.notifyCaptureSourcesChanged ();
+        });
+        globalSettings.getEnumSetting ("Launchkey Keyboard", CATEGORY_CAPTURE_MIDI, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> {
+            this.captureLaunchkeyKeyboard = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value);
+            this.notifyCaptureSourcesChanged ();
+        });
+
+        for (final String sourceName: MidiCaptureBuffer.listExternalSources ())
+        {
+            final String lower = sourceName.toLowerCase (Locale.ROOT);
+            final String defaultValue = lower.contains ("nettverk") || lower.contains ("network") || lower.contains ("din interface") ? PLUGIN_PRESET_NAV_OPTIONS[0] : PLUGIN_PRESET_NAV_OPTIONS[1];
+            globalSettings.getEnumSetting (sourceName, CATEGORY_CAPTURE_MIDI, PLUGIN_PRESET_NAV_OPTIONS, defaultValue).addValueObserver (value -> {
+                synchronized (this.enabledExternalCaptureSources)
+                {
+                    if (PLUGIN_PRESET_NAV_OPTIONS[1].equals (value))
+                        this.enabledExternalCaptureSources.add (sourceName);
+                    else
+                        this.enabledExternalCaptureSources.remove (sourceName);
+                }
+                this.notifyCaptureSourcesChanged ();
+            });
+        }
     }
 
 
@@ -153,5 +198,60 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         if (DEFAULT_FADER_MODE_OPTIONS[3].equals (this.defaultFaderMode))
             return LaunchkeyMk3ControlSurface.FADER_MODE_SEND2;
         return LaunchkeyMk3ControlSurface.FADER_MODE_PARAMS;
+    }
+
+
+    /**
+     * Should Capture MIDI listen to all eligible MIDI input sources?
+     *
+     * @return True for all MIDI inputs, false for selected sources only
+     */
+    public boolean isCaptureAllSources ()
+    {
+        return this.captureAllSources;
+    }
+
+
+    /**
+     * Should Capture MIDI include the Launchkey keyboard when using selected sources?
+     *
+     * @return True to include the Launchkey keyboard
+     */
+    public boolean isCaptureLaunchkeyKeyboard ()
+    {
+        return this.captureLaunchkeyKeyboard;
+    }
+
+
+    /**
+     * Get the display names of enabled external CoreMIDI sources when using selected sources.
+     *
+     * @return A copy of the enabled source display names
+     */
+    public Set<String> getEnabledExternalCaptureSources ()
+    {
+        synchronized (this.enabledExternalCaptureSources)
+        {
+            return new HashSet<> (this.enabledExternalCaptureSources);
+        }
+    }
+
+
+    /**
+     * Set a listener to invoke whenever Capture MIDI source settings change.
+     *
+     * @param listener The listener runnable
+     */
+    public void setCaptureSourcesChangedListener (final Runnable listener)
+    {
+        this.captureSourcesChangedListener = listener;
+    }
+
+
+    private void notifyCaptureSourcesChanged ()
+    {
+        final Runnable listener = this.captureSourcesChangedListener;
+        if (listener != null)
+            listener.run ();
     }
 }
