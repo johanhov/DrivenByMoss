@@ -61,7 +61,7 @@ public class LaunchkeyMk3Scene1Command extends AbstractTriggerCommand<LaunchkeyM
             return;
         }
 
-        if (!this.model.getBrowser ().isActive () && LaunchkeyMk3ArrowCommand.isPluginWindowOpen (this.model))
+        if (!this.model.getBrowser ().isActive () && this.surface.getConfiguration ().isPluginWindowPresetNavigation () && LaunchkeyMk3ArrowCommand.isPluginWindowOpen (this.model))
         {
             if (event == ButtonEvent.DOWN)
                 LaunchkeyMk3ArrowCommand.sendMacKey (LaunchkeyMk3ArrowCommand.KVK_RETURN);
@@ -80,7 +80,7 @@ public class LaunchkeyMk3Scene1Command extends AbstractTriggerCommand<LaunchkeyM
      */
     public int getButtonColor ()
     {
-        if (!this.surface.isPressed (ButtonID.SCENE2) && !this.model.getBrowser ().isActive () && LaunchkeyMk3ArrowCommand.isPluginWindowOpen (this.model))
+        if (!this.surface.isPressed (ButtonID.SCENE2) && !this.model.getBrowser ().isActive () && this.surface.getConfiguration ().isPluginWindowPresetNavigation () && LaunchkeyMk3ArrowCommand.isPluginWindowOpen (this.model))
             return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_WHITE;
 
         final ViewManager viewManager = this.surface.getViewManager ();

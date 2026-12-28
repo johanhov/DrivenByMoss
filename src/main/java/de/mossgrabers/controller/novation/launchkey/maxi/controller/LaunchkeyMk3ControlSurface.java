@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration;
+import de.mossgrabers.controller.novation.launchkey.maxi.view.BrowserView;
 import de.mossgrabers.framework.controller.AbstractControlSurface;
 import de.mossgrabers.framework.controller.ButtonID;
 import de.mossgrabers.framework.controller.color.ColorManager;
@@ -18,6 +19,7 @@ import de.mossgrabers.framework.daw.midi.DeviceInquiry;
 import de.mossgrabers.framework.daw.midi.IMidiInput;
 import de.mossgrabers.framework.daw.midi.IMidiOutput;
 import de.mossgrabers.framework.featuregroup.IMode;
+import de.mossgrabers.framework.featuregroup.IView;
 import de.mossgrabers.framework.featuregroup.ModeManager;
 import de.mossgrabers.framework.utils.StringUtils;
 import de.mossgrabers.framework.view.Views;
@@ -227,6 +229,13 @@ public class LaunchkeyMk3ControlSurface extends AbstractControlSurface<Launchkey
             final IMode m = this.faderModeManager.getActive ();
             if (m != null)
                 m.updateDisplay ();
+        }
+
+        if (this.viewManager.isActive (Views.BROWSER))
+        {
+            final IView activeView = this.viewManager.getActive ();
+            if (activeView instanceof final BrowserView browserView)
+                browserView.updateDisplay ();
         }
     }
 

@@ -561,7 +561,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         surface.getViewManager ().setActive (Views.SESSION);
         // Note: the mode cannot be changed from the DAW!
         surface.getModeManager ().setActive (Modes.PAN);
-        surface.getFaderModeManager ().setActive (Modes.VOLUME);
+        surface.getFaderModeManager ().setActive (this.configuration.getDefaultFaderMode ());
         surface.setKnobMode (LaunchkeyMk3ControlSurface.KNOB_MODE_VOLUME);
         surface.setPadMode (LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
 
@@ -586,7 +586,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
             // Sync modes to device
             final IMidiOutput midiOutput = surface.getMidiOutput ();
             midiOutput.sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_MODE_SELECT, LaunchkeyMk3ControlSurface.KNOB_MODE_PAN);
-            midiOutput.sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_SELECT, LaunchkeyMk3ControlSurface.FADER_MODE_VOLUME);
+            midiOutput.sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_SELECT, this.configuration.getDefaultFaderModeCC ());
             midiOutput.sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_VIEW_SELECT, LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
 
             this.host.scheduleTask (() -> this.isReady = true, 200);

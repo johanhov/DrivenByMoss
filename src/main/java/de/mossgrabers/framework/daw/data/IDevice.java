@@ -20,6 +20,28 @@ public interface IDevice extends IItem
 
 
     /**
+     * Check if the device is an instrument.
+     *
+     * @return True if the device is an instrument
+     */
+    default boolean isInstrument ()
+    {
+        return false;
+    }
+
+
+    /**
+     * Get the name of the currently loaded preset.
+     *
+     * @return The preset name, or empty string if none
+     */
+    default String getPresetName ()
+    {
+        return "";
+    }
+
+
+    /**
      * Toggle the device on/off.
      */
     void toggleEnabledState ();

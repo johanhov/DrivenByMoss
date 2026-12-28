@@ -282,6 +282,48 @@ public interface IBrowser extends IObserverManagement
 
 
     /**
+     * Select the first results item.
+     */
+    default void selectFirstResult ()
+    {
+        // Optional
+    }
+
+
+    /**
+     * Get the name of the first item in the results column.
+     *
+     * @return The first result name, or empty string if none
+     */
+    default String getFirstResultName ()
+    {
+        return "";
+    }
+
+
+    /**
+     * Get the total number of items in the results column.
+     *
+     * @return The number of result items
+     */
+    default int getResultCount ()
+    {
+        return 0;
+    }
+
+
+    /**
+     * Select the result item at the given 0-based index in the results column.
+     *
+     * @param index The 0-based result index
+     */
+    default void selectResultAt (final int index)
+    {
+        // Optional
+    }
+
+
+    /**
      * Get the selected result item.
      *
      * @return The result
@@ -312,4 +354,29 @@ public interface IBrowser extends IObserverManagement
      * @return The info text
      */
     String getInfoText ();
+
+
+    /**
+     * Check whether a smart collection or location filter item with the given name is selected.
+     *
+     * @param name The collection name
+     * @return True if selected
+     */
+    default boolean isSmartCollectionSelected (final String name)
+    {
+        return false;
+    }
+
+
+    /**
+     * Toggle a smart collection or location filter item by name (clears to wildcard if already
+     * selected).
+     *
+     * @param name The collection name
+     * @return True if the collection is now active, false if cleared or not found
+     */
+    default boolean toggleSmartCollection (final String name)
+    {
+        return false;
+    }
 }

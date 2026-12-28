@@ -8,6 +8,10 @@ import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Random;
+
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
@@ -33,13 +37,21 @@ import de.mossgrabers.framework.view.Views;
  */
 public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
-    public static final short  KVK_RETURN            = 0x24;
-    private static final short KVK_DOWN_ARROW        = 0x7D;
-    private static final short KVK_UP_ARROW          = 0x7E;
-    private static final int   KCG_HID_TAP           = 0;
+    public static final short          KVK_RETURN            = 0x24;
+    private static final short         KVK_DOWN_ARROW        = 0x7D;
+    private static final short         KVK_UP_ARROW          = 0x7E;
+    private static final int           KCG_HID_TAP           = 0;
+    private static final int           MAX_RANDOM_HISTORY    = 50;
+    private static final Random        RANDOM                = new Random ();
+    private static final Deque<Integer> RANDOM_HISTORY       = new ArrayDeque<> ();
 
-    private final ButtonID     buttonID;
-    private boolean            modifierPressedOnDown = false;
+    private static boolean             randomMode            = false;
+    private static int                 currentRandomIndex    = -1;
+    private static int                 randomFocusSeq        = 0;
+
+    private final ButtonID             buttonID;
+    private boolean                    modifierPressedOnDown = false;
+    private boolean                    longPressed           = false;
 
 
     private interface CoreGraphics extends Library
@@ -97,19 +109,72 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
         {
             if (event == ButtonEvent.DOWN)
             {
-                if (this.buttonID == ButtonID.ARROW_UP)
-                    browser.selectPreviousResult ();
-                else
-                    browser.selectNextResult ();
+                this.longPressed = false;
+                return;
+            }
 
-                final String result = browser.getSelectedResult ();
-                if (result != null && !result.isEmpty ())
-                    this.surface.getDisplay ().notify (result);
+            if (event == ButtonEvent.LONG)
+            {
+                this.longPressed = true;
+                randomMode = !randomMode;
+                if (!randomMode)
+                    clearRandomHistory ();
+                this.surface.getDisplay ().notify (randomMode ? "Browser: Random On" : "Browser: Random Off");
+                return;
+            }
+
+            if (event == ButtonEvent.UP && !this.longPressed)
+            {
+                if (randomMode)
+                {
+                    final int count = browser.getResultCount ();
+                    if (count > 0)
+                    {
+                        final int targetIndex;
+                        if (this.buttonID == ButtonID.ARROW_UP && !RANDOM_HISTORY.isEmpty ())
+                        {
+                            targetIndex = RANDOM_HISTORY.pop ().intValue ();
+                        }
+                        else
+                        {
+                            if (currentRandomIndex >= 0 && currentRandomIndex < count)
+                            {
+                                RANDOM_HISTORY.push (Integer.valueOf (currentRandomIndex));
+                                if (RANDOM_HISTORY.size () > MAX_RANDOM_HISTORY)
+                                    RANDOM_HISTORY.removeLast ();
+                            }
+                            int next = RANDOM.nextInt (count);
+                            if (count > 1 && next == currentRandomIndex)
+                                next = (next + 1 + RANDOM.nextInt (count - 1)) % count;
+                            targetIndex = next;
+                        }
+                        currentRandomIndex = targetIndex;
+                        browser.selectResultAt (targetIndex);
+                        final int seq = ++randomFocusSeq;
+                        this.surface.scheduleTask ( () -> {
+                            if (seq == randomFocusSeq && browser.isActive ())
+                                this.model.getApplication ().invokeAction ("focus_file_list");
+                        }, 120);
+                    }
+                }
+                else
+                {
+                    if (this.buttonID == ButtonID.ARROW_UP)
+                        browser.selectPreviousResult ();
+                    else
+                        browser.selectNextResult ();
+
+                    this.model.getApplication ().invokeAction ("focus_file_list");
+
+                    final String result = browser.getSelectedResult ();
+                    if (result != null && !result.isEmpty ())
+                        this.surface.getDisplay ().notify (result);
+                }
             }
             return;
         }
 
-        if (isPluginWindowOpen (this.model))
+        if (this.surface.getConfiguration ().isPluginWindowPresetNavigation () && isPluginWindowOpen (this.model))
         {
             if (event == ButtonEvent.DOWN)
                 sendMacKey (this.buttonID == ButtonID.ARROW_UP ? KVK_UP_ARROW : KVK_DOWN_ARROW);
@@ -130,13 +195,28 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
      */
     public int getButtonColor ()
     {
-        if (!this.surface.isPressed (ButtonID.SCENE2) && (this.model.getBrowser ().isActive () || isPluginWindowOpen (this.model)))
-            return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_SKY_HI;
+        if (!this.surface.isPressed (ButtonID.SCENE2))
+        {
+            if (this.model.getBrowser ().isActive ())
+                return randomMode ? LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_MAGENTA_HI : LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_SKY_HI;
+            if (this.surface.getConfiguration ().isPluginWindowPresetNavigation () && isPluginWindowOpen (this.model))
+                return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_SKY_HI;
+        }
 
         final ViewManager viewManager = this.surface.getViewManager ();
         final IView activeView = viewManager.getActive ();
         final IView targetView = activeView instanceof PadModeSelectView ? viewManager.get (Views.SESSION) : activeView;
         return targetView == null ? LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLACK : targetView.getButtonColor (this.buttonID);
+    }
+
+
+    /**
+     * Clear the random preset history (e.g. when changing collection or closing the browser).
+     */
+    public static void clearRandomHistory ()
+    {
+        RANDOM_HISTORY.clear ();
+        currentRandomIndex = -1;
     }
 
 

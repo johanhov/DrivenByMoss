@@ -37,6 +37,8 @@ public class DeviceImpl extends AbstractItemImpl implements IDevice
         this.device.isEnabled ().markInterested ();
         this.device.position ().markInterested ();
         this.device.name ().markInterested ();
+        this.device.deviceType ().markInterested ();
+        this.device.presetName ().markInterested ();
     }
 
 
@@ -48,6 +50,8 @@ public class DeviceImpl extends AbstractItemImpl implements IDevice
         Util.setIsSubscribed (this.device.isEnabled (), enable);
         Util.setIsSubscribed (this.device.position (), enable);
         Util.setIsSubscribed (this.device.name (), enable);
+        Util.setIsSubscribed (this.device.deviceType (), enable);
+        Util.setIsSubscribed (this.device.presetName (), enable);
     }
 
 
@@ -104,6 +108,22 @@ public class DeviceImpl extends AbstractItemImpl implements IDevice
     public boolean isEnabled ()
     {
         return this.device.isEnabled ().get ();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isInstrument ()
+    {
+        return "instrument".equals (this.device.deviceType ().get ());
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public String getPresetName ()
+    {
+        return this.device.presetName ().get ();
     }
 
 

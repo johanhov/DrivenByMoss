@@ -5,6 +5,9 @@
 package de.mossgrabers.bitwig.framework.daw;
 
 import com.bitwig.extension.controller.api.BrowserFilterColumn;
+import com.bitwig.extension.controller.api.BrowserFilterItem;
+import com.bitwig.extension.controller.api.BrowserFilterItemBank;
+import com.bitwig.extension.controller.api.BrowserResultsItem;
 import com.bitwig.extension.controller.api.BrowserResultsItemBank;
 import com.bitwig.extension.controller.api.CursorBrowserResultItem;
 import com.bitwig.extension.controller.api.CursorDevice;
@@ -34,6 +37,8 @@ import de.mossgrabers.framework.daw.data.IItem;
  */
 public class BrowserImpl extends AbstractBrowser
 {
+    private static final int              COLLECTION_BANK_SIZE = 32;
+
     private final IHost                   host;
     private final CursorDevice            cursorDevice;
     private final CursorTrack             cursorTrack;
@@ -41,6 +46,13 @@ public class BrowserImpl extends AbstractBrowser
     private final BrowserFilterColumn []  filterColumns;
     private final CursorBrowserResultItem cursorResult;
     private final BrowserResultsItemBank  resultsItemBank;
+    private final BrowserResultsItemBank  firstResultBank;
+    private final BrowserResultsItemBank  randomResultBank;
+    private int                           selectResultSeq      = 0;
+    private final BrowserFilterItem       smartCollectionWildcard;
+    private final BrowserFilterItemBank   smartCollectionBank;
+    private final BrowserFilterItem       locationWildcard;
+    private final BrowserFilterItemBank   locationBank;
 
 
     /**
@@ -90,6 +102,41 @@ public class BrowserImpl extends AbstractBrowser
 
         this.resultsItemBank = (BrowserResultsItemBank) this.cursorResult.createSiblingsBank (this.numResults);
         this.resultData = this.createResultData (this.numResults);
+
+        this.firstResultBank = this.browser.resultsColumn ().createItemBank (1);
+        final BrowserResultsItem firstResult = this.firstResultBank.getItemAt (0);
+        firstResult.exists ().markInterested ();
+        firstResult.name ().markInterested ();
+        firstResult.isSelected ().markInterested ();
+
+        this.randomResultBank = this.browser.resultsColumn ().createItemBank (1);
+        this.randomResultBank.itemCount ().markInterested ();
+        final BrowserResultsItem randomResult = this.randomResultBank.getItemAt (0);
+        randomResult.exists ().markInterested ();
+        randomResult.name ().markInterested ();
+        randomResult.isSelected ().markInterested ();
+
+        this.smartCollectionWildcard = this.browser.smartCollectionColumn ().getWildcardItem ();
+        this.smartCollectionWildcard.isSelected ().markInterested ();
+        this.smartCollectionBank = this.browser.smartCollectionColumn ().createItemBank (COLLECTION_BANK_SIZE);
+        for (int i = 0; i < COLLECTION_BANK_SIZE; i++)
+        {
+            final BrowserFilterItem item = this.smartCollectionBank.getItemAt (i);
+            item.exists ().markInterested ();
+            item.name ().markInterested ();
+            item.isSelected ().markInterested ();
+        }
+
+        this.locationWildcard = this.browser.locationColumn ().getWildcardItem ();
+        this.locationWildcard.isSelected ().markInterested ();
+        this.locationBank = this.browser.locationColumn ().createItemBank (COLLECTION_BANK_SIZE);
+        for (int i = 0; i < COLLECTION_BANK_SIZE; i++)
+        {
+            final BrowserFilterItem item = this.locationBank.getItemAt (i);
+            item.exists ().markInterested ();
+            item.name ().markInterested ();
+            item.isSelected ().markInterested ();
+        }
     }
 
 
@@ -108,8 +155,37 @@ public class BrowserImpl extends AbstractBrowser
 
         Util.setIsSubscribed (this.cursorResult.name (), enable);
 
+        final BrowserResultsItem firstResult = this.firstResultBank.getItemAt (0);
+        Util.setIsSubscribed (firstResult.exists (), enable);
+        Util.setIsSubscribed (firstResult.name (), enable);
+        Util.setIsSubscribed (firstResult.isSelected (), enable);
+
+        Util.setIsSubscribed (this.randomResultBank.itemCount (), enable);
+        final BrowserResultsItem randomResult = this.randomResultBank.getItemAt (0);
+        Util.setIsSubscribed (randomResult.exists (), enable);
+        Util.setIsSubscribed (randomResult.name (), enable);
+        Util.setIsSubscribed (randomResult.isSelected (), enable);
+
         for (final IBrowserColumnItem item: this.resultData)
             item.enableObservers (enable);
+
+        Util.setIsSubscribed (this.smartCollectionWildcard.isSelected (), enable);
+        for (int i = 0; i < COLLECTION_BANK_SIZE; i++)
+        {
+            final BrowserFilterItem item = this.smartCollectionBank.getItemAt (i);
+            Util.setIsSubscribed (item.exists (), enable);
+            Util.setIsSubscribed (item.name (), enable);
+            Util.setIsSubscribed (item.isSelected (), enable);
+        }
+
+        Util.setIsSubscribed (this.locationWildcard.isSelected (), enable);
+        for (int i = 0; i < COLLECTION_BANK_SIZE; i++)
+        {
+            final BrowserFilterItem item = this.locationBank.getItemAt (i);
+            Util.setIsSubscribed (item.exists (), enable);
+            Util.setIsSubscribed (item.name (), enable);
+            Util.setIsSubscribed (item.isSelected (), enable);
+        }
     }
 
 
@@ -317,6 +393,64 @@ public class BrowserImpl extends AbstractBrowser
 
     /** {@inheritDoc} */
     @Override
+    public void selectFirstResult ()
+    {
+        this.firstResultBank.scrollPosition ().set (0);
+        final BrowserResultsItem first = this.firstResultBank.getItemAt (0);
+        if (first.exists ().get ())
+            first.isSelected ().set (true);
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public String getFirstResultName ()
+    {
+        final BrowserResultsItem first = this.firstResultBank.getItemAt (0);
+        return first.exists ().get () ? first.name ().get () : "";
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public int getResultCount ()
+    {
+        return this.randomResultBank.itemCount ().get ();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public void selectResultAt (final int index)
+    {
+        final int count = this.getResultCount ();
+        if (count <= 0)
+            return;
+        final int clamped = Math.max (0, Math.min (index, count - 1));
+        final int anchor = count == 1 ? 0 : clamped > 0 ? clamped - 1 : 1;
+        final boolean stepForward = clamped > 0;
+        final int seq = ++this.selectResultSeq;
+        this.randomResultBank.scrollPosition ().set (anchor);
+        this.host.scheduleTask ( () -> {
+            if (seq != this.selectResultSeq || !this.isActive ())
+                return;
+            final BrowserResultsItem item = this.randomResultBank.getItemAt (0);
+            if (!item.exists ().get ())
+                return;
+            item.isSelected ().set (true);
+            if (count > 1)
+            {
+                if (stepForward)
+                    this.cursorResult.selectNext ();
+                else
+                    this.cursorResult.selectPrevious ();
+            }
+        }, 80);
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
     public String getSelectedResult ()
     {
         return this.cursorResult.name ().get ();
@@ -347,6 +481,62 @@ public class BrowserImpl extends AbstractBrowser
         for (int i = 0; i < count; i++)
             columns[i] = new BrowserColumnImpl (this.filterColumns[i], i, numFilterColumnEntries);
         return columns;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isSmartCollectionSelected (final String name)
+    {
+        final BrowserFilterItem item = this.findCollectionItem (this.smartCollectionBank, name);
+        if (item != null)
+            return item.isSelected ().get ();
+        final BrowserFilterItem loc = this.findCollectionItem (this.locationBank, name);
+        return loc != null && loc.isSelected ().get ();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean toggleSmartCollection (final String name)
+    {
+        final BrowserFilterItem smart = this.findCollectionItem (this.smartCollectionBank, name);
+        if (smart != null)
+        {
+            if (smart.isSelected ().get ())
+            {
+                this.smartCollectionWildcard.isSelected ().set (true);
+                return false;
+            }
+            smart.isSelected ().set (true);
+            return true;
+        }
+
+        final BrowserFilterItem loc = this.findCollectionItem (this.locationBank, name);
+        if (loc != null)
+        {
+            if (loc.isSelected ().get ())
+            {
+                this.locationWildcard.isSelected ().set (true);
+                return false;
+            }
+            loc.isSelected ().set (true);
+            return true;
+        }
+
+        return false;
+    }
+
+
+    private BrowserFilterItem findCollectionItem (final BrowserFilterItemBank bank, final String name)
+    {
+        for (int i = 0; i < COLLECTION_BANK_SIZE; i++)
+        {
+            final BrowserFilterItem item = bank.getItemAt (i);
+            if (item.exists ().get () && name.equalsIgnoreCase (item.name ().get ()))
+                return item;
+        }
+        return null;
     }
 
 
