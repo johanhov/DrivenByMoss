@@ -12,11 +12,13 @@ import java.util.function.IntSupplier;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.ButtonAreaCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.DeviceLockCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3ArrowCommand;
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3CaptureMidiCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3PlayCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3Scene1Command;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3Display;
+import de.mossgrabers.controller.novation.launchkey.maxi.controller.MidiCaptureBuffer;
 import de.mossgrabers.controller.novation.launchkey.maxi.mode.CustomMode;
 import de.mossgrabers.controller.novation.launchkey.maxi.mode.LaunchkeyMk3PanningMode;
 import de.mossgrabers.controller.novation.launchkey.maxi.mode.LaunchkeyMk3ParameterMode;
@@ -31,7 +33,6 @@ import de.mossgrabers.controller.novation.launchkey.maxi.view.SessionView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.UserPadView;
 import de.mossgrabers.framework.command.core.NopCommand;
 import de.mossgrabers.framework.command.trigger.application.UndoCommand;
-import de.mossgrabers.framework.command.trigger.clip.NewCommand;
 import de.mossgrabers.framework.command.trigger.clip.QuantizeCommand;
 import de.mossgrabers.framework.command.trigger.mode.ModeSelectCommand;
 import de.mossgrabers.framework.command.trigger.track.SelectPrevNextTrackCommand;
@@ -100,6 +101,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     // @formatter:on
 
     private boolean                         isReady           = false;
+    private final MidiCaptureBuffer         midiCaptureBuffer = new MidiCaptureBuffer ();
 
 
     /**
@@ -141,6 +143,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         ms.setNumScenes (2);
         ms.setNumSends (2);
         this.model = this.factory.createModel (this.configuration, this.colorManager, this.valueChanger, this.scales, ms);
+        this.model.getNoteClip (64, 128);
         this.model.getTrackBank ().setIndication (true);
     }
 
@@ -165,6 +168,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
                 "B?01??" /* Modulation */, "C?????" /* Program change */,
                 "B?40??" /* Sustain pedal */, "D?????" /* Channel After-touch */,
                 "E?????" /* Pitch-bend */);
+        inputKeys.setMidiCallback (this.midiCaptureBuffer::onMidi);
 
         final LaunchkeyMk3ControlSurface surface = new LaunchkeyMk3ControlSurface (this.host, this.colorManager, this.configuration, output, input);
         this.surfaces.add (surface);
@@ -256,7 +260,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.addButton (ButtonID.RECORD, "Record", recordCommand, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_RECORD, (BooleanSupplier) recordCommand::isLit);
         this.addButton (ButtonID.REPEAT, "Repeat", new ToggleLoopCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_LOOP, t::isLoop);
 
-        this.addButton (ButtonID.NEW, "Capture MIDI", new NewCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CAPTURE_MIDI);
+        this.addButton (ButtonID.NEW, "Capture MIDI", new LaunchkeyMk3CaptureMidiCommand (this.model, surface, this.midiCaptureBuffer), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CAPTURE_MIDI);
         this.addButton (ButtonID.QUANTIZE, "Quantize", new QuantizeCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_QUANTIZE);
         this.addButton (ButtonID.METRONOME, "Metronome", new MetronomeCommand<> (this.model, surface, true), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CLICK, t::isMetronomeOn);
         this.addButton (ButtonID.UNDO, "Undo", new UndoCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_UNDO);
@@ -565,6 +569,8 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         surface.setKnobMode (LaunchkeyMk3ControlSurface.KNOB_MODE_VOLUME);
         surface.setPadMode (LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
 
+        this.midiCaptureBuffer.connectExternalMidi ();
+
         // Switch the Launchkey to DAW mode and wait until it is ready
         this.host.scheduleTask (() -> {
 
@@ -601,7 +607,17 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     @Override
     public void flush ()
     {
+        this.midiCaptureBuffer.updateTransport (this.model.getTransport ());
         if (this.isReady && this.getSurface ().isDAWConnected ())
             super.flush ();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public void exit ()
+    {
+        this.midiCaptureBuffer.close ();
+        super.exit ();
     }
 }

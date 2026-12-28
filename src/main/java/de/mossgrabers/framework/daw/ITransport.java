@@ -358,6 +358,17 @@ public interface ITransport extends IObserverManagement
 
 
     /**
+     * Get the live playhead position in beats.
+     *
+     * @return The playhead position in beats
+     */
+    default double getPlayPosition ()
+    {
+        return this.getPosition ();
+    }
+
+
+    /**
      * Set the transport playback position to the end of the project.
      */
     void setPositionToEnd ();

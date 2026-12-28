@@ -552,6 +552,14 @@ public class TransportImpl implements ITransport
 
     /** {@inheritDoc} */
     @Override
+    public double getPlayPosition ()
+    {
+        return this.transport.getPosition ().get ();
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
     public void changePosition (final boolean increase, final boolean slow)
     {
         final double resolution = this.getZoomResolution ();
