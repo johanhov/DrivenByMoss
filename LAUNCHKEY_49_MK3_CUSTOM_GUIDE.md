@@ -1,0 +1,100 @@
+# Novation Launchkey 49 Mk3 (Custom) — Quick Reference for Bitwig 6.2+
+
+> **Note:** This guide covers every button, view, LED color code, and custom feature in **Launchkey 49 Mk3 (Custom)** (`Launchkey49Mk3Custom.bwextension`), a macOS fork of DrivenByMoss for Bitwig Studio 6.2+.
+
+---
+
+## 1. Custom Features in This Version
+
+| Feature | Behavior |
+| :--- | :--- |
+| **Scene & clip blinking** | Playing clips (pulsing) and queued / stopped clips (blinking) use the **track's color** instead of always green. Empty *armed* tracks remain red. |
+| **Bitwig color palettes** | Supports all 8 built-in Bitwig 6.2 palettes (**Classic, Overcast, Demeter, Ice Pops, Kelvin, Madeira, Phobos, U-Bahn**) with 27 distinct pad colors, plus custom user palettes. |
+| **Plugin Preset Navigation** *(macOS)* | When a **third-party plugin window is open** on the selected track (u-he, Serum, Pigments, Vital, etc.), **`▲` / `▼`** (next to the pads) light up **sky blue** and send Up / Down Arrow keys directly to the plugin window, while **`Scene 1`** lights up **white** and sends **Enter (`Return`)**. **Long-pressing** `▲` / `▼` sends Up / Down Arrow + Return. When the window closes, the buttons return to their normal functions. Can be toggled under **Bitwig → Settings → Controllers → Launchkey 49 Mk3 (Custom) → Workflow → Plugin Window Preset Navigation** (`On` by default / `Off`). *(Requires macOS Accessibility permission for Bitwig Studio.)* |
+| **Scene scrolling with open plugin window** | Hold **`Scene 2`** *(Stop/Solo/Mute)* + **`▲` / `▼`** to scroll scenes up and down in Bitwig while a plugin window is open (without launching Scene 2). |
+| **Default Fader Mode** | Under **Workflow → Default Fader Mode**, choose the startup mode for the faders (**`Device`** by default, or `Volume`, `Send 1`, `Send 2`). The Launchkey hardware syncs automatically on connect. |
+| **Retrospective Capture MIDI (configurable sources)** | **`Capture MIDI`** listens continuously in the background (last 60 s) from the **Launchkey 49 Mk3** keyboard and external MIDI inputs — passively via **macOS CoreMIDI (JNA)**, with no conflict with Bitwig's exclusive port locks — supporting sustain pedal (`CC64`) and MPE channels. Under **Bitwig → Settings → Controllers → Launchkey 49 Mk3 (Custom) → Capture MIDI**, set **`Capture Sources`** to **`All MIDI Inputs`** *(default)* or **`Selected Below`** with individual **On/Off** toggles for **`Launchkey Keyboard`** and each detected/remembered external MIDI source (e.g. MPE keyboards or e-drum kits; newly connected devices are detected every 2 s and remembered for future startups). Pressing the button creates a new native Bitwig clip containing the latest phrase (split on silence > 2.5 s) at **1/64-note resolution** that loops reliably, automatically scrolling down (or creating a new scene) if visible slots are full. The clip only launches automatically if transport is already playing. An empty buffer falls back to creating an empty clip with overdub (`Shift + Capture MIDI` always creates an empty clip without overdub). *(Continuous CC/MPE expression curves are not stored due to current Bitwig Controller API limits — only notes, velocity, duration, and MIDI channel.)* |
+| **Smart `Device Lock` (Browser & Plugin Window)** | **Long-pressing** `Device Lock` opens/closes the Bitwig Browser, and **`Shift` + `Device Lock`** opens/closes the plugin window — both automatically target the track's **first active instrument** (skipping Note FX like *Humanize* or *Note Transpose* and bypassed devices). When **Device Lock** is pinned, or on tracks without an active instrument, the selected device is used directly. |
+| **Collections 2×8 Pad Mode** *(Bitwig 6.2+ only)* | Activates **automatically** when the Bitwig Browser is open (disabled on Bitwig older than 6.2). On open, leftover search text is cleared and **My Library** is selected as the default source without changing the track's current sound. The active preset name is shown directly on the **Launchkey LCD** (no Bitwig popup notification), and the collection(s) it belongs to light up immediately on the bottom row.<br>• **Top row (1–8):** Selects/filters collections in the Bitwig Browser via `smartCollectionColumn()` and moves focus to the results list (`focus_file_list`). Bright when active; press again for *My Library* (keeps current preset selected). When switching to one of the 8 collections, the current preset stays selected if it belongs to that collection — otherwise the first preset is selected automatically (toggleable under **Workflow → Auto-Select First Preset on Collection Change**, `On` by default).<br>• **Bottom row (1–8):** Focuses the results list (`focus_file_list`) and toggles collections **`1`–`8`** natively via Bitwig's `toggle_collection1–8` actions — no mouse clicks and no digits typed into the search field. The collection(s) containing the selected preset shine **brightly**, while others stay **dim** (updates live as you browse or toggle).<br>• **Order & colors:** Names, order, and pad colors are read dynamically from your own Bitwig `.collection` files. |
+| **Playing Clip Pad Action (`Retrigger` / `Stop`)** | Under **Bitwig → Settings → Controllers → Launchkey 49 Mk3 (Custom) → Workflow → Playing Clip Pad Action**, choose the short-press action on playing clips:<br>• **`Retrigger`:** Short press = **Retrigger**, long press = **Stop**.<br>• **`Stop`:** Short press = **Stop**, long press = **Retrigger**. |
+
+---
+
+## 2. Transport & Global Buttons (Right Side)
+
+| Button | Normal Press | With **`Shift`** | As Hold Modifier |
+| :--- | :--- | :--- | :--- |
+| **Play** (`▶`) | Start / pause playback | Return to Arrangement | Hold **`Play`** + **Pad** = return track to Arrangement (Session) |
+| **Stop** (`■`) | Stop playback | Stop all clips on all tracks | Hold **`Stop`** + **Pad** = stop clip on that track (Session) |
+| **Record** (`●`) | Start / stop recording (per Bitwig setting) | Alternate record mode | — |
+| **Loop** (`⟳`) | Toggle Loop on / off | — | Hold **`Loop`** + **Pad** = alternative clip launch (Session) |
+| **Capture MIDI** | Captures the last phrase played on Launchkey or selected external MIDI sources into a new clip (empty clip + overdub if buffer is empty) | Create new empty clip **without** overdub | — |
+| **Quantize** | Quantize selected clip | Cycle *Record Quantization* setting | — |
+| **Click** | Toggle Metronome on / off | Tap Tempo | Hold **`Click`** + **Pad** = Alt-launch clip (`launchAlt`)<br>Hold **`Click`** + **`Scene 1`** = Alt-launch scene (`launchAlt`) |
+| **Undo** | Undo | Redo | Hold **`Undo`** + **Pad** = delete clip (Session)<br>Hold **`Undo`** + **Track button** (under fader) = delete track |
+
+---
+
+## 3. Track, Device & Navigation Buttons
+
+| Button | Function |
+| :--- | :--- |
+| **`◄ Track` / `Track ►`** | **Normal press:** Select previous / next track in Bitwig.<br>**With `Shift`:** Jump 8 tracks up / down (*previous / next track bank page*). |
+| **`Device Lock`** | **Short press:** Pin / unpin selected device (*Device Lock* — lights brightly when pinned).<br>**Long press:** Open / close the **Bitwig Browser** on the track's first active instrument (or selected device if pinned / no active instrument, or insert a device on an empty track).<br>**With `Shift`:** Open / close the **plugin window** for the track's first active instrument (or selected device if pinned / no active instrument). |
+| **`Device Select`** | Hardware internal device-select mode (do not use as a hold modifier). |
+| **`▲` / `▼`** *(left of pads)* | **Normal (plugin window closed):** Scroll scenes up / down (green LED).<br>**Bitwig Browser open:** Steps to previous / next preset and keeps focus on the results list (`focus_file_list`) (sky blue LED). **Long-press `▲` or `▼`** to toggle **Random Mode** (**magenta LED**): short press `▼` picks a new random preset in the current collection, short press `▲` steps back through history (up to 50 presets).<br>**Plugin window open:** Short press = Up / Down Arrow; **long press** = Up / Down Arrow + **Return** (sky blue LED).<br>**Drum mode:** Octave up / down.<br>**Device Select mode:** Previous / next device on track. |
+| **`Scene 2` + `▲` / `▼`** | **Plugin window open:** Scroll scenes up / down in Bitwig without closing the plugin window. |
+| **`Scene 1` (`►`)** *(top right of pads)* | **Normal (plugin window closed):** Launch top visible scene (Session), toggle *Play/Select* and *Steps* (Drum), toggle device on/off (Device Select), or confirm selection (Browser).<br>**Plugin window open:** Lights **white** and sends **Enter (`Return`)** (hold **`Scene 2` + `Scene 1`** for normal scene launch). |
+| **`Scene 2` (`►`)** *(bottom right of pads)* | Opens **Pad Mode Select** (Session), **Drum Configuration** (Drum: step resolution on top row, step pages on bottom pads 1–2), or cancels (Browser). |
+
+---
+
+## 4. Session View (2 × 8 Pads)
+
+### Normal Use (Both Rows Are Clips)
+- **Press pad with clip:** Launches the clip if stopped. If already playing, short/long press follows *Playing Clip Pad Action* (`Retrigger`: short = retrigger, long = stop / `Stop`: short = stop, long = retrigger).
+- **Press empty pad on *armed* track:** Starts recording a new clip (or creates an empty clip depending on setting).
+- **Long-press pad:** Selects clip / triggers long-press action.
+
+### Session Pad Button Combinations
+- **`Stop` + Pad:** Stops the track in that column.
+- **`Undo` + Pad:** Deletes the clip on that pad.
+- **`Play` + Pad:** Returns the track to the Arrangement.
+- **`Click` + Pad / `Scene 1`:** Alternative launch/stop (*ALT-launch*) of clip or scene in Bitwig.
+- **`Loop` + Pad:** Alternative launch/stop of clip (*launchAlt*).
+
+### Pad Mode Select (Press Lower `Scene 2` Button)
+Pressing the lower **`Scene 2`** button lets you choose what the **bottom pad row** controls in Session View, plus the default length for new clips:
+- **Top row (left to right):** New clip length (orange; active length lights red).
+- **Bottom row (pads 1–6):**
+  1. **Green:** Normal clips on both rows (*Clips*)
+  2. **Red:** *Record Arm* per track
+  3. **White:** *Track Select* per track
+  4. **Orange:** *Mute* per track
+  5. **Yellow:** *Solo* per track
+  6. **Pink:** *Stop Clip* per track
+
+---
+
+## 5. Faders, Knobs & Track Buttons
+
+| Control | Function |
+| :--- | :--- |
+| **8 Knobs (top)** | Controls Pan, Volume, Send 1/2, Device Parameters, or Custom 1–4 (switch with **`Shift` + top row pads**). |
+| **8 Faders** | Controls Device Parameters (default on startup, configurable under **Workflow → Default Fader Mode**), Volume, Send 1/2, or Custom 1–4 (switch with **`Shift` + fader buttons**). |
+| **Master Fader (9th fader)** | Controls Master volume. |
+| **8 RGB buttons under faders** | Selects tracks / expands groups (lit in track color; selected track is brighter) or toggles *Record Arm* (red).<br>**`Undo` + Track button:** Deletes the track. |
+| **Button under Master Fader** | Toggles the 8 buttons under the faders between **Track Select** and **Record Arm**. |
+
+---
+
+## 6. `Shift` Menus (Hold `Shift`)
+
+While holding **`Shift`** on the Launchkey 49 Mk3, select modes directly on the pads and fader buttons:
+
+- **`Shift` + Pad (bottom row):** Select Pad mode (*Session*, *Drum*, *Scale Chords*, *User Chords*, *Custom 1–4*, *Device Select*, *Browser*).
+  - *(In **Browser**: normal press replaces the selected device; **`Shift` + Pad (Browser)** inserts a new device **after** the selected one).*
+- **`Shift` + Pad (top row):** Select Knob mode (*Device*, *Volume*, *Pan*, *Send 1*, *Send 2*, *Custom 1–4*).
+- **`Shift` + Fader button (1–8):** Select Fader mode (*Device*, *Volume*, *Send 1*, *Send 2*, *Custom 1–4*).
+
+> **Tip:** **Keyboard octave shifting:** The dedicated **`Octave - / +`** buttons (and `Shift + Octave` for Transpose) are handled directly by the Launchkey hardware and work normally.

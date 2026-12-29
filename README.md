@@ -4,6 +4,8 @@ A custom **macOS** fork of [DrivenByMoss](https://github.com/git-moss/DrivenByMo
 
 > **Upstream & License:** Built on **DrivenByMoss 26.7.2** (Bitwig Extension API 21) and licensed under **LGPLv3** — see `LICENSE` for details. All credit for the DrivenByMoss framework goes to Jürgen Moßgraber ([mossgrabers.de](http://www.mossgrabers.de/Software/Bitwig/Bitwig.html)).
 
+> **Full button & workflow map:** See the [Quick Reference Guide (LAUNCHKEY_49_MK3_CUSTOM_GUIDE.md)](LAUNCHKEY_49_MK3_CUSTOM_GUIDE.md).
+
 ---
 
 ## Requirements
