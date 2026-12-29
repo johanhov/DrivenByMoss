@@ -19,14 +19,14 @@ A custom **macOS** fork of [DrivenByMoss](https://github.com/git-moss/DrivenByMo
 ## Custom Features
 
 ### 1. Retrospective Capture MIDI (Launchkey + External CoreMIDI Sources)
-Press **`Capture MIDI`** to capture the last musical phrase you played over the past 60 seconds — even when recording was not armed.
+Press **`Capture MIDI`** to capture what you played over the past **5 minutes** (up to **128 bars**) — even when recording was not armed.
 
 - **Multi-source passive CoreMIDI capture (macOS):** Listens passively via JNA CoreMIDI to external MIDI inputs (such as MPE controllers or e-drum kits) **without** claiming Bitwig's exclusive MIDI port locks.
 - **Configurable source selection:** Under **Settings → Controllers → Launchkey 49 Mk3 (Custom) → Capture MIDI**, choose **`Capture Sources`**:
   - **`All MIDI Inputs`** *(default)* — captures the Launchkey keyboard plus all detected eligible external CoreMIDI sources (Launchkey and DAW-control ports are excluded automatically).
   - **`Selected Below`** — enable/disable `Launchkey Keyboard` and individual external MIDI sources live without restarting Bitwig.
 - **Hot-plug & memory:** Newly connected MIDI devices are detected automatically every 2 seconds while Bitwig runs, and previously seen sources are remembered so they remain selectable in settings even when powered off at startup.
-- **Musical clip creation:** Splits phrases on silence gaps (> 2.5 s), supports sustain pedal (`CC64`) and MPE channels, creates a native Bitwig clip at 1/64-note resolution (loops reliably), automatically scrolls down (or creates a new scene) if visible slots are full, and only launches the clip when transport is already playing.
+- **Musical clip creation:** While **transport is playing** (even if you hit *Stop* right before pressing Capture), keeps the entire playback pass from the first note with no 2.5 s gap split. While stopped, splits phrases on silence gaps (> 2.5 s). Supports sustain pedal (`CC64`) and MPE channels, creates a native Bitwig clip at 1/64-note resolution (loops reliably), automatically scrolls down (or creates a new scene) if visible slots are full, and only launches the clip when transport is already playing.
 - **Fallbacks:** Empty buffer creates an empty clip with overdub; **`Shift` + `Capture MIDI`** creates an empty clip without overdub. *(Note: continuous CC/MPE expression curves are not stored due to current Bitwig Controller API limits — only notes, velocity, duration, and MIDI channel.)*
 
 ### 2. Bitwig 6.2+ Collections 2×8 Pad Mode (Browser View)

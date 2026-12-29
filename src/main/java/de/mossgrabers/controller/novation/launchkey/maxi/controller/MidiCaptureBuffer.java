@@ -38,9 +38,10 @@ import de.mossgrabers.framework.daw.ITransport;
  */
 public class MidiCaptureBuffer
 {
-    private static final double          RETENTION_MS              = 60_000.0;
+    private static final double          RETENTION_MS              = 300_000.0;
     private static final double          PHRASE_GAP_MS             = 2_500.0;
     private static final double          MAX_PHRASE_SPAN_MS        = 32_000.0;
+    private static final double          MAX_PLAYING_SPAN_MS       = 300_000.0;
     private static final int             K_CF_STRING_ENCODING_UTF8 = 0x08000100;
     private static final long            HOTPLUG_CHECK_INTERVAL_NS = 2_000_000_000L;
     private static final Path            KNOWN_SOURCES_FILE        = Path.of (System.getProperty ("user.home"), "Library", "Application Support", "Bitwig", "Bitwig Studio", "launchkey49-capture-sources.txt");
@@ -69,6 +70,7 @@ public class MidiCaptureBuffer
 
     private volatile double              cachedTempo               = 120.0;
     private volatile boolean             cachedPlaying             = false;
+    private volatile double              playbackStartMs           = 0.0;
     private volatile double              cachedBeatPosition        = 0.0;
     private volatile long                cachedBeatTimestampNs     = System.nanoTime ();
     private volatile long                lastHotplugCheckNs        = 0L;
@@ -180,9 +182,12 @@ public class MidiCaptureBuffer
         final double tempo = transport.getTempo ();
         if (tempo > 0.0)
             this.cachedTempo = tempo;
-        this.cachedPlaying = transport.isPlaying ();
+        final boolean playing = transport.isPlaying ();
         this.cachedBeatPosition = transport.getPlayPosition ();
         final long nowNs = System.nanoTime ();
+        if (playing && !this.cachedPlaying)
+            this.playbackStartMs = nowNs / 1_000_000.0;
+        this.cachedPlaying = playing;
         this.cachedBeatTimestampNs = nowNs;
 
         if (IS_MAC && this.midiPort != 0 && nowNs - this.lastHotplugCheckNs >= HOTPLUG_CHECK_INTERVAL_NS)
@@ -346,25 +351,43 @@ public class MidiCaptureBuffer
 
         all.sort (Comparator.comparingDouble (n -> n.startMs));
 
-        final double lastEndMs = all.get (all.size () - 1).endMs;
+        final CapturedNote lastNote = all.get (all.size () - 1);
+        final double lastEndMs = lastNote.endMs;
         int startIdx = all.size () - 1;
-        double minEndInGroup = all.get (startIdx).startMs;
-        while (startIdx > 0)
+        if (lastNote.playingAtStart)
         {
-            final CapturedNote prev = all.get (startIdx - 1);
-            // Compute the maximum end time among all notes earlier than startIdx
-            double maxPrevEnd = prev.endMs;
-            for (int k = 0; k < startIdx - 1; k++)
+            // Keep the full playback pass with no 2.5 s silence split (even if stopped right before Capture)
+            final double passFloorMs = this.playbackStartMs - 200.0;
+            while (startIdx > 0)
             {
-                final double e = all.get (k).endMs;
-                if (e > maxPrevEnd)
-                    maxPrevEnd = e;
+                final CapturedNote prev = all.get (startIdx - 1);
+                if (!prev.playingAtStart || prev.startMs < passFloorMs || lastEndMs - prev.startMs > MAX_PLAYING_SPAN_MS)
+                    break;
+                startIdx--;
             }
-            if (minEndInGroup - maxPrevEnd > PHRASE_GAP_MS || lastEndMs - prev.startMs > MAX_PHRASE_SPAN_MS)
-                break;
-            startIdx--;
-            if (prev.startMs < minEndInGroup)
-                minEndInGroup = prev.startMs;
+        }
+        else
+        {
+            double minEndInGroup = lastNote.startMs;
+            while (startIdx > 0)
+            {
+                final CapturedNote prev = all.get (startIdx - 1);
+                if (prev.playingAtStart)
+                    break;
+                // Compute the maximum end time among all notes earlier than startIdx
+                double maxPrevEnd = prev.endMs;
+                for (int k = 0; k < startIdx - 1; k++)
+                {
+                    final double e = all.get (k).endMs;
+                    if (e > maxPrevEnd)
+                        maxPrevEnd = e;
+                }
+                if (minEndInGroup - maxPrevEnd > PHRASE_GAP_MS || lastEndMs - prev.startMs > MAX_PHRASE_SPAN_MS)
+                    break;
+                startIdx--;
+                if (prev.startMs < minEndInGroup)
+                    minEndInGroup = prev.startMs;
+            }
         }
 
         final List<CapturedNote> phrase = new ArrayList<> (all.subList (startIdx, all.size ()));

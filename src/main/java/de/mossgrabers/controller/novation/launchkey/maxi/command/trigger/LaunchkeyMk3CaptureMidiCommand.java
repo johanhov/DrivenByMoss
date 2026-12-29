@@ -38,7 +38,7 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
 {
     private static final int        STEPS_PER_BEAT      = 16;
     private static final int        PAGE_STEPS          = 64;
-    private static final int        MAX_BARS            = 16;
+    private static final int        MAX_BARS            = 128;
     private static final int        MAX_SCROLL_ATTEMPTS = 32;
 
     private final MidiCaptureBuffer captureBuffer;
