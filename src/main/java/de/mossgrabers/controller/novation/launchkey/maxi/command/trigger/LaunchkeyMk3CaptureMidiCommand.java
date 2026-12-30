@@ -104,7 +104,7 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
         final ITransport transport = this.model.getTransport ();
         final boolean wasPlaying = transport.isPlaying ();
         final double tempo = transport.getTempo () > 0.0 ? transport.getTempo () : 120.0;
-        final int beatsPerBar = Math.max (1, transport.getQuartersPerMeasure ());
+        final int beatsPerBar = Math.max (1, (int) Math.round (transport.getQuartersPerMeasure ()));
         final double msPerBeat = 60_000.0 / tempo;
 
         final MidiCaptureBuffer.CapturedNote first = phrase.get (0);
