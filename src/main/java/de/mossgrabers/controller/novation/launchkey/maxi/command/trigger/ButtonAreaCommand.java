@@ -59,6 +59,10 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     private static final boolean [] baselineValid             = new boolean [8];
     private static final boolean [] userMoved                 = new boolean [8];
     private static final long []    resetCaptureDeadlineMs    = new long [8];
+    private static final int []     abTweakedValues           = new int [8];
+    private static final boolean [] abTweakedValid            = new boolean [8];
+    private static final boolean [] abTweakedMoved            = new boolean [8];
+    private static boolean          abShowingOriginal         = false;
     private static String           lastDeviceContext         = null;
     private static String           lastBrowserPreset         = null;
 
@@ -102,6 +106,7 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
                 final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
                 if (param.doesExist ())
                 {
+                    abShowingOriginal = false;
                     restoreMacro (this.column, param);
                     this.notifyMacro (param.getName (16), "Reset");
                 }
@@ -152,24 +157,30 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     public static void notifyMacroControlMoved (final int index)
     {
         if (index >= 0 && index < 8)
+        {
             userMoved[index] = true;
+            abShowingOriginal = false;
+        }
     }
 
 
     private static void clearBaselines ()
     {
+        abShowingOriginal = false;
         for (int i = 0; i < 8; i++)
         {
             baselineValid[i] = false;
             userMoved[i] = false;
+            abTweakedValid[i] = false;
+            abTweakedMoved[i] = false;
         }
     }
 
 
-    private void updateBaselineState (final long now)
+    private static void updateBaselineState (final IModel model, final long now)
     {
-        final ICursorTrack cursorTrack = this.model.getCursorTrack ();
-        final ICursorDevice cursorDevice = this.model.getCursorDevice ();
+        final ICursorTrack cursorTrack = model.getCursorTrack ();
+        final ICursorDevice cursorDevice = model.getCursorDevice ();
         final IParameterBank paramBank = cursorDevice.getParameterBank ();
 
         final int trackPos = cursorTrack.doesExist () ? cursorTrack.getPosition () : -1;
@@ -183,9 +194,9 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
             clearBaselines ();
         }
 
-        if (this.model.getBrowser ().isActive ())
+        if (model.getBrowser ().isActive ())
         {
-            final String selectedResult = this.model.getBrowser ().getSelectedResult ();
+            final String selectedResult = model.getBrowser ().getSelectedResult ();
             if (selectedResult != null && !selectedResult.isEmpty () && !selectedResult.equals (lastBrowserPreset))
             {
                 lastBrowserPreset = selectedResult;
@@ -215,7 +226,7 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
         if (isMacroActive (this.surface, this.model))
         {
             final long now = System.currentTimeMillis ();
-            this.updateBaselineState (now);
+            updateBaselineState (this.model, now);
 
             final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
             if (!param.doesExist ())
@@ -269,7 +280,8 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
 
     /**
      * Handle Arm/Select toggle button events: short press cycles mode, long press resets all
-     * macros when faders are in Device mode.
+     * macros when faders are in Device mode, and Shift + press toggles macro A/B comparison
+     * between original preset baseline and tweaked values.
      *
      * @param event The button event
      * @param surface The control surface
@@ -279,11 +291,17 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     {
         if (event == ButtonEvent.DOWN)
         {
+            if (surface.isShiftPressed () && surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+            {
+                toggleLongPressed = true;
+                toggleMacroAB (surface, model);
+                return;
+            }
             toggleLongPressed = false;
         }
         else if (event == ButtonEvent.LONG)
         {
-            if (surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+            if (!toggleLongPressed && !surface.isShiftPressed () && surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
             {
                 toggleLongPressed = true;
                 resetAllMacros (surface, model);
@@ -292,6 +310,58 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
         else if (event == ButtonEvent.UP && !toggleLongPressed)
         {
             toggleMode (surface, model);
+        }
+    }
+
+
+    private static void toggleMacroAB (final LaunchkeyMk3ControlSurface surface, final IModel model)
+    {
+        updateBaselineState (model, System.currentTimeMillis ());
+        final IParameterBank paramBank = model.getCursorDevice ().getParameterBank ();
+
+        if (!abShowingOriginal)
+        {
+            boolean anyModified = false;
+            for (int i = 0; i < 8; i++)
+            {
+                final IParameter p = paramBank.getItem (i);
+                if (p.doesExist () && baselineValid[i] && Math.abs (p.getValue () - baselineValues[i]) > MODIFIED_TOLERANCE)
+                {
+                    anyModified = true;
+                    break;
+                }
+            }
+            if (!anyModified)
+            {
+                surface.getDisplay ().notify ("Macro A/B:      No changes");
+                return;
+            }
+
+            for (int i = 0; i < 8; i++)
+            {
+                final IParameter p = paramBank.getItem (i);
+                abTweakedValid[i] = p.doesExist ();
+                abTweakedValues[i] = abTweakedValid[i] ? p.getValue () : 0;
+                abTweakedMoved[i] = userMoved[i];
+                if (abTweakedValid[i] && baselineValid[i])
+                    p.setValue (baselineValues[i]);
+            }
+            abShowingOriginal = true;
+            surface.getDisplay ().notify ("Macro A/B:      Original (A)");
+        }
+        else
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                final IParameter p = paramBank.getItem (i);
+                if (p.doesExist () && abTweakedValid[i])
+                {
+                    userMoved[i] = abTweakedMoved[i];
+                    p.setValue (abTweakedValues[i]);
+                }
+            }
+            abShowingOriginal = false;
+            surface.getDisplay ().notify ("Macro A/B:      Tweaked (B)");
         }
     }
 
@@ -312,9 +382,12 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
 
     private static void resetAllMacros (final LaunchkeyMk3ControlSurface surface, final IModel model)
     {
+        abShowingOriginal = false;
         final IParameterBank paramBank = model.getCursorDevice ().getParameterBank ();
         for (int i = 0; i < 8; i++)
         {
+            abTweakedValid[i] = false;
+            abTweakedMoved[i] = false;
             final IParameter p = paramBank.getItem (i);
             if (p.doesExist ())
                 restoreMacro (i, p);

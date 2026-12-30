@@ -59,14 +59,14 @@ When a third-party plugin window is open on the selected track:
 - **`Shift` + press:** Opens/closes the **plugin window** for the track's first active instrument.
 - When **Device Lock** is pinned (or on tracks with no active instrument), it acts directly on the selected device.
 
-### 6. Device Macro Fader Buttons (Peek, Reset & Modified LEDs)
+### 6. Device Macro Fader Buttons (Peek, Reset, A/B & Modified LEDs)
 When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or when **`Device Macros`** is active manually):
 
 - **Macro-colored LEDs:** The 8 RGB buttons below the faders light up in Bitwig's 8 Remote Control macro colors (off if a slot is empty).
 - **Modified indicator:** Buttons dim automatically when a macro is moved away from its baseline value and return to full brightness at baseline or after reset *(Bitwig's API has no `getDefaultValue()`, so baselines are captured automatically on preset/track/device/page changes and on reset)*.
 - **Short press:** **Peeks** the macro name and current value on the Launchkey LCD without changing the sound.
 - **Long press:** **Resets** the macro to its default value (`resetValue()`).
-- **3-way `Arm/Select` button:** In `Device` or `Volume` fader mode, short press cycles **`Track Select` (Volume faders) → `Record Arm` (Volume faders) → `Device Macros` (Device faders)** with automatic hardware sync (otherwise `Select ↔ RecArm` without changing Send/Custom fader mode). **Long press** in `Device` mode resets **all 8 macros** to their captured preset baselines (`Reset All`).
+- **3-way `Arm/Select` button:** In `Device` or `Volume` fader mode, short press cycles **`Track Select` (Volume faders) → `Record Arm` (Volume faders) → `Device Macros` (Device faders)** with automatic hardware sync (otherwise `Select ↔ RecArm` without changing Send/Custom fader mode). **Long press** in `Device` mode resets **all 8 macros** to their captured preset baselines (`Reset All`). **`Shift` + press** in `Device` mode toggles **Macro A/B** comparison between the preset's captured baseline (**`Original (A)`**) and your tweaked values (**`Tweaked (B)`**) without losing your edits.
 - **Configurable default:** Choose **`Default Fader Button Mode`** under **Workflow** (`Track Select`, `Record Arm`, or `Device Macros`) for when the Browser is closed.
 
 ### 7. Workflow & Visual Polish
