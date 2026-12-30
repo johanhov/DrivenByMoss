@@ -52,6 +52,7 @@ import de.mossgrabers.framework.controller.OutputID;
 import de.mossgrabers.framework.controller.color.ColorEx;
 import de.mossgrabers.framework.controller.hardware.BindType;
 import de.mossgrabers.framework.controller.hardware.IHwButton;
+import de.mossgrabers.framework.controller.hardware.IHwFader;
 import de.mossgrabers.framework.controller.hardware.IHwLight;
 import de.mossgrabers.framework.controller.valuechanger.TwosComplementValueChanger;
 import de.mossgrabers.framework.daw.IHost;
@@ -102,6 +103,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
 
     private boolean                         isReady           = false;
     private final MidiCaptureBuffer         midiCaptureBuffer = new MidiCaptureBuffer ();
+    private IHwFader                        masterFader       = null;
 
 
     /**
@@ -186,6 +188,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.createScaleObservers (this.configuration);
         this.configuration.registerDeactivatedItemsHandler (this.model);
         this.configuration.setCaptureSourcesChangedListener (this::applyCaptureMidiSettings);
+        this.configuration.setMasterFaderModeChangedListener (this::applyMasterFaderBinding);
 
         this.activateBrowserObserver (Views.BROWSER);
     }
@@ -351,7 +354,8 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
             this.addFader (ContinuousID.get (ContinuousID.FADER1, i), "Fader " + (i + 1), null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_1 + i).setIndexInGroup (i);
         }
 
-        this.addFader (ContinuousID.FADER_MASTER, "Master Fader", null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_MASTER).bind (this.model.getMasterTrack ().getVolumeParameter ());
+        this.masterFader = this.addFader (ContinuousID.FADER_MASTER, "Master Fader", null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_MASTER);
+        this.applyMasterFaderBinding ();
     }
 
 
@@ -566,6 +570,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         surface.setPadMode (LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
 
         this.applyCaptureMidiSettings ();
+        this.applyMasterFaderBinding ();
 
         // Switch the Launchkey to DAW mode and wait until it is ready
         this.host.scheduleTask (() -> {
@@ -612,6 +617,13 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     private void applyCaptureMidiSettings ()
     {
         this.midiCaptureBuffer.configureSources (this.configuration.isCaptureAllSources (), this.configuration.isCaptureLaunchkeyKeyboard (), this.configuration.getEnabledExternalCaptureSources ());
+    }
+
+
+    private void applyMasterFaderBinding ()
+    {
+        if (this.masterFader != null)
+            this.masterFader.bind (this.configuration.isMasterFaderControlsSelectedTrack () ? this.model.getCursorTrack ().getVolumeParameter () : this.model.getMasterTrack ().getVolumeParameter ());
     }
 
 

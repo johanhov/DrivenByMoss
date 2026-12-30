@@ -82,9 +82,19 @@ public class LaunchkeyMk3ParameterMode extends ParameterMode<LaunchkeyMk3Control
         // Add master fader
         if (!this.areKnobs)
         {
-            final IMasterTrack masterTrack = this.model.getMasterTrack ();
-            d.setCell (row + 16, 0, "Master");
-            d.setCell (row + 16 + 1, 0, "Vol: " + masterTrack.getVolumeStr ());
+            if (this.surface.getConfiguration ().isMasterFaderControlsSelectedTrack ())
+            {
+                final ICursorTrack cursorTrack = this.model.getCursorTrack ();
+                final boolean exists = cursorTrack.doesExist ();
+                d.setCell (row + 16, 0, exists ? cursorTrack.getName () : "No sel. track");
+                d.setCell (row + 16 + 1, 0, exists ? "Vol: " + cursorTrack.getVolumeStr () : "");
+            }
+            else
+            {
+                final IMasterTrack masterTrack = this.model.getMasterTrack ();
+                d.setCell (row + 16, 0, "Master");
+                d.setCell (row + 16 + 1, 0, "Vol: " + masterTrack.getVolumeStr ());
+            }
         }
 
         d.allDone ();

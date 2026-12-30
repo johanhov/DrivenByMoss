@@ -71,6 +71,7 @@ When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or 
 
 ### 7. Workflow & Visual Polish
 - **`Default Fader Mode`** setting under **Workflow** (`Device` default, `Volume`, `Send 1`, `Send 2`), automatically synced to the Launchkey hardware on connect.
+- **`Master Fader Mode`** setting under **Workflow** (`Master Volume` default, or `Selected Track Volume` so the 9th fader follows the selected track live and displays its name + volume on the Launchkey LCD across all fader modes).
 - **`Playing Clip Pad Action`** setting under **Workflow** (`Retrigger` or `Stop` as short-press action on playing clips; long-press does the opposite).
 - **Track-colored clip feedback:** Playing/pulsing and queued/stopped clips pulse or blink using the track's color instead of always green.
 - **Full Bitwig 6.2 color palette support:** 27 distinct pad colors across all 8 built-in palettes (*Classic, Overcast, Demeter, Ice Pops, Kelvin, Madeira, Phobos, U-Bahn*) plus custom user palettes.

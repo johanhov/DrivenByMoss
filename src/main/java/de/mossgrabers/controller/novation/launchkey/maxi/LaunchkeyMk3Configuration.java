@@ -65,6 +65,12 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         "Device Macros"
     };
 
+    private static final String [] MASTER_FADER_MODE_OPTIONS =
+    {
+        "Master Volume",
+        "Selected Track Volume"
+    };
+
     private static final String [] CAPTURE_SOURCES_OPTIONS =
     {
         "All MIDI Inputs",
@@ -76,6 +82,8 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     private boolean                autoSelectFirstPresetOnCollectionChange = true;
     private String                 defaultFaderMode                      = DEFAULT_FADER_MODE_OPTIONS[0];
     private FaderButtonMode        defaultFaderButtonMode                = FaderButtonMode.SELECT;
+    private boolean                masterFaderControlsSelectedTrack      = false;
+    private Runnable               masterFaderModeChangedListener        = null;
     private boolean                captureAllSources                     = true;
     private boolean                captureLaunchkeyKeyboard              = true;
     private final Set<String>      enabledExternalCaptureSources         = new LinkedHashSet<> ();
@@ -127,6 +135,11 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
             else
                 this.defaultFaderButtonMode = FaderButtonMode.SELECT;
             ButtonAreaCommand.setMode (this.defaultFaderButtonMode);
+        });
+        globalSettings.getEnumSetting ("Master Fader Mode", CATEGORY_WORKFLOW, MASTER_FADER_MODE_OPTIONS, MASTER_FADER_MODE_OPTIONS[0]).addValueObserver (value -> {
+            this.masterFaderControlsSelectedTrack = MASTER_FADER_MODE_OPTIONS[1].equals (value);
+            if (this.masterFaderModeChangedListener != null)
+                this.masterFaderModeChangedListener.run ();
         });
 
         // ----------------------------------------------------------------
@@ -282,6 +295,29 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     public void setCaptureSourcesChangedListener (final Runnable listener)
     {
         this.captureSourcesChangedListener = listener;
+    }
+
+
+    /**
+     * Should the 9th (Master) fader control the selected track's volume instead of the master
+     * track?
+     *
+     * @return True for selected track volume, false for master volume
+     */
+    public boolean isMasterFaderControlsSelectedTrack ()
+    {
+        return this.masterFaderControlsSelectedTrack;
+    }
+
+
+    /**
+     * Set a listener to invoke whenever the Master Fader Mode setting changes.
+     *
+     * @param listener The listener runnable
+     */
+    public void setMasterFaderModeChangedListener (final Runnable listener)
+    {
+        this.masterFaderModeChangedListener = listener;
     }
 
 
