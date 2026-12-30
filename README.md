@@ -59,7 +59,17 @@ When a third-party plugin window is open on the selected track:
 - **`Shift` + press:** Opens/closes the **plugin window** for the track's first active instrument.
 - When **Device Lock** is pinned (or on tracks with no active instrument), it acts directly on the selected device.
 
-### 6. Workflow & Visual Polish
+### 6. Device Macro Fader Buttons (Peek, Reset & Modified LEDs)
+When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or when **`Device Macros`** is active manually):
+
+- **Macro-colored LEDs:** The 8 RGB buttons below the faders light up in Bitwig's 8 Remote Control macro colors (off if a slot is empty).
+- **Modified indicator:** Buttons dim automatically when a macro is moved away from its baseline value and return to full brightness at baseline or after reset *(Bitwig's API has no `getDefaultValue()`, so baselines are captured automatically on preset/track/device/page changes and on reset)*.
+- **Short press:** **Peeks** the macro name and current value on the Launchkey LCD without changing the sound.
+- **Long press:** **Resets** the macro to its default value (`resetValue()`).
+- **3-way `Arm/Select` button:** In `Device` fader mode, short press cycles **`Track Select → Record Arm → Device Macros`** (otherwise `Select ↔ RecArm`), and **long press** resets **all 8 macros** at once (`Reset All`).
+- **Configurable default:** Choose **`Default Fader Button Mode`** under **Workflow** (`Track Select`, `Record Arm`, or `Device Macros`) for when the Browser is closed.
+
+### 7. Workflow & Visual Polish
 - **`Default Fader Mode`** setting under **Workflow** (`Device` default, `Volume`, `Send 1`, `Send 2`), automatically synced to the Launchkey hardware on connect.
 - **`Playing Clip Pad Action`** setting under **Workflow** (`Retrigger` or `Stop` as short-press action on playing clips; long-press does the opposite).
 - **Track-colored clip feedback:** Playing/pulsing and queued/stopped clips pulse or blink using the track's color instead of always green.
