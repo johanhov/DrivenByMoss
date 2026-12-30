@@ -225,9 +225,9 @@ public interface Configuration
      * Get the default length for new clips as beats.
      *
      * @param quartersPerMeasure The number of quarters per measure
-     * @return The default length for new clips in beats
+     * @return The default length for new clips in beats, rounded up to full beats
      */
-    int getNewClipLenghthInBeats (int quartersPerMeasure);
+    int getNewClipLenghthInBeats (double quartersPerMeasure);
 
 
     /**
@@ -575,7 +575,7 @@ public interface Configuration
 
     /**
      * Is double clicking the PLAY button enabled?
-     * 
+     *
      * @return True if enabled
      */
     boolean isEnableDoubleClickPlayButton ();
@@ -583,7 +583,7 @@ public interface Configuration
 
     /**
      * Is double clicking the STOP button enabled?
-     * 
+     *
      * @return True if enabled
      */
     boolean isEnableDoubleClickStopButton ();

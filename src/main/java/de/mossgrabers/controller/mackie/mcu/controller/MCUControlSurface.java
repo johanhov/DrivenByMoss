@@ -467,8 +467,8 @@ public class MCUControlSurface extends AbstractControlSurface<MCUConfiguration>
                 msg1[5] = 0x73;
                 for (int i = 0; i < 8; i++)
                 {
-                    msg1[6 + (2 * i)] = (byte) (displayWideColors[i] >>> 8);
-                    msg1[6 + (2 * i) + 1] = (byte) displayWideColors[i];
+                    msg1[6 + 2 * i] = (byte) (displayWideColors[i] >>> 8);
+                    msg1[6 + 2 * i + 1] = (byte) displayWideColors[i];
                 }
                 msg1[22] = (byte) 0xF7;
                 midiOutput.sendSysex (msg1);
@@ -502,7 +502,7 @@ public class MCUControlSurface extends AbstractControlSurface<MCUConfiguration>
                 {
                     final int [] rgb = colors[i].toIntRGB127 ();
                     if (Arrays.compare (rgb, this.currentAsparionColors[i]) == 0)
-                        return;
+                        continue;
                     this.currentAsparionColors[i] = rgb;
 
                     final int note = 0x20 + i;
@@ -608,6 +608,6 @@ public class MCUControlSurface extends AbstractControlSurface<MCUConfiguration>
         final short red = (short) Math.min (4, color.getRed () * 5);
         final short green = (short) Math.min (4, color.getGreen () * 5);
         final short blue = (short) Math.min (4, color.getBlue () * 5);
-        return (short) ((green << 12) | (red << 8) | blue);
+        return (short) (green << 12 | red << 8 | blue);
     }
 }
