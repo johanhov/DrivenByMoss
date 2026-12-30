@@ -334,12 +334,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
             surface.createLight (null, supplier::getAsInt, color -> surface.setTrigger (color >= 0x1000 ? 2 : 0, midiControl, color >= 0x1000 ? color - 0x1000 : color), state -> this.colorManager.getColor (state >= 0x1000 ? state - 0x1000 : state, row1ButtonID), button);
         }
 
-        this.addButton (surface, ButtonID.MASTERTRACK, "Toggle Select/RecArm", (event, velocity) -> {
-
-            if (event == ButtonEvent.DOWN)
-                ButtonAreaCommand.toggleSelect ();
-
-        }, 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_TOGGLE_SELECT, -1, true, () -> ButtonAreaCommand.isSelect () ? 40 : 127);
+        this.addButton (surface, ButtonID.MASTERTRACK, "Toggle Select/RecArm/Macro", (event, velocity) -> ButtonAreaCommand.handleToggleButton (event, surface, this.model), 15, 0, LaunchkeyMk3ControlSurface.LAUNCHKEY_TOGGLE_SELECT, -1, true, () -> ButtonAreaCommand.getToggleButtonBrightness (surface, this.model));
 
         // Online state
         this.addButton (ButtonID.CONTROL, "DAW Online", (event, velocity) -> surface.setDAWConnected (velocity > 0), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_DAW_ONLINE, surface::isDAWConnected);

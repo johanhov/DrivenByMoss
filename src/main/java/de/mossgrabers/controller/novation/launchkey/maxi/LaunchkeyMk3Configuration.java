@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.ButtonAreaCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.MidiCaptureBuffer;
 import de.mossgrabers.framework.configuration.AbstractConfiguration;
@@ -41,12 +42,27 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         "On"
     };
 
+    /** Default mode for the 8 fader buttons when not in the browser. */
+    public enum FaderButtonMode
+    {
+        SELECT,
+        REC_ARM,
+        MACRO
+    }
+
     private static final String [] DEFAULT_FADER_MODE_OPTIONS =
     {
         "Device",
         "Volume",
         "Send 1",
         "Send 2"
+    };
+
+    private static final String [] DEFAULT_FADER_BUTTON_MODE_OPTIONS =
+    {
+        "Track Select",
+        "Record Arm",
+        "Device Macros"
     };
 
     private static final String [] CAPTURE_SOURCES_OPTIONS =
@@ -59,6 +75,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     private boolean                pluginWindowPresetNavigation          = true;
     private boolean                autoSelectFirstPresetOnCollectionChange = true;
     private String                 defaultFaderMode                      = DEFAULT_FADER_MODE_OPTIONS[0];
+    private FaderButtonMode        defaultFaderButtonMode                = FaderButtonMode.SELECT;
     private boolean                captureAllSources                     = true;
     private boolean                captureLaunchkeyKeyboard              = true;
     private final Set<String>      enabledExternalCaptureSources         = new LinkedHashSet<> ();
@@ -102,6 +119,15 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         globalSettings.getEnumSetting ("Plugin Window Preset Navigation", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.pluginWindowPresetNavigation = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
         globalSettings.getEnumSetting ("Auto-Select First Preset on Collection Change", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.autoSelectFirstPresetOnCollectionChange = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
         globalSettings.getEnumSetting ("Default Fader Mode", CATEGORY_WORKFLOW, DEFAULT_FADER_MODE_OPTIONS, DEFAULT_FADER_MODE_OPTIONS[0]).addValueObserver (value -> this.defaultFaderMode = value);
+        globalSettings.getEnumSetting ("Default Fader Button Mode", CATEGORY_WORKFLOW, DEFAULT_FADER_BUTTON_MODE_OPTIONS, DEFAULT_FADER_BUTTON_MODE_OPTIONS[0]).addValueObserver (value -> {
+            if (DEFAULT_FADER_BUTTON_MODE_OPTIONS[1].equals (value))
+                this.defaultFaderButtonMode = FaderButtonMode.REC_ARM;
+            else if (DEFAULT_FADER_BUTTON_MODE_OPTIONS[2].equals (value))
+                this.defaultFaderButtonMode = FaderButtonMode.MACRO;
+            else
+                this.defaultFaderButtonMode = FaderButtonMode.SELECT;
+            ButtonAreaCommand.setMode (this.defaultFaderButtonMode);
+        });
 
         // ----------------------------------------------------------------
         // Capture MIDI
@@ -181,6 +207,17 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         if (DEFAULT_FADER_MODE_OPTIONS[3].equals (this.defaultFaderMode))
             return Modes.SEND2;
         return Modes.DEVICE_PARAMS;
+    }
+
+
+    /**
+     * Get the configured default fader button mode when not in the browser.
+     *
+     * @return The default fader button mode
+     */
+    public FaderButtonMode getDefaultFaderButtonMode ()
+    {
+        return this.defaultFaderButtonMode;
     }
 
 

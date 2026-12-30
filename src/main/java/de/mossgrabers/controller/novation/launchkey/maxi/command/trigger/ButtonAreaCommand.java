@@ -5,29 +5,69 @@
 package de.mossgrabers.controller.novation.launchkey.maxi.command.trigger;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration;
+import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration.FaderButtonMode;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
 import de.mossgrabers.framework.command.core.AbstractTriggerCommand;
 import de.mossgrabers.framework.command.core.TriggerCommand;
 import de.mossgrabers.framework.command.trigger.track.RecArmCommand;
 import de.mossgrabers.framework.controller.ButtonID;
-import de.mossgrabers.framework.daw.DAWColor;
 import de.mossgrabers.framework.daw.IModel;
+import de.mossgrabers.framework.daw.data.ICursorDevice;
+import de.mossgrabers.framework.daw.data.ICursorTrack;
 import de.mossgrabers.framework.daw.data.ITrack;
+import de.mossgrabers.framework.daw.data.bank.IParameterBank;
+import de.mossgrabers.framework.mode.Modes;
+import de.mossgrabers.framework.parameter.IParameter;
 import de.mossgrabers.framework.utils.ButtonEvent;
+import de.mossgrabers.framework.utils.StringUtils;
 
 
 /**
- * Command to trigger the 8 buttons for select and record arm.
+ * Command to trigger the 8 fader buttons for track select, record arm, or device macro peek/reset.
  *
  * @author Jürgen Moßgraber
  */
 public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
-    private static boolean       isSelect = true;
+    private static final int [] MACRO_COLORS =
+    {
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_RED_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_AMBER_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_YELLOW_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_GREEN_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_CYAN_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLUE_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_ORCHID_HI,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_PINK_HI
+    };
 
-    private final int            column;
-    private final TriggerCommand recArmCommand;
+    private static final int [] MACRO_COLORS_DIM =
+    {
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_RED,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_AMBER,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_YELLOW,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_GREEN,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_CYAN,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLUE,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_ORCHID,
+        LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_PINK
+    };
+
+    private static final int        MODIFIED_TOLERANCE        = 2;
+    private static final int []     baselineValues            = new int [8];
+    private static final boolean [] baselineValid             = new boolean [8];
+    private static final long []    resetCaptureDeadlineMs    = new long [8];
+    private static String           lastDeviceContext         = null;
+    private static String           lastBrowserPreset         = null;
+    private static long             baselineCaptureDeadlineMs = 0L;
+
+    private static FaderButtonMode  mode                      = FaderButtonMode.SELECT;
+    private static boolean          toggleLongPressed         = false;
+
+    private final int               column;
+    private final TriggerCommand    recArmCommand;
+    private boolean                 longPressed               = false;
 
 
     /**
@@ -50,6 +90,38 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     @Override
     public void execute (final ButtonEvent event, final int velocity)
     {
+        if (isMacroActive (this.surface, this.model))
+        {
+            if (event == ButtonEvent.DOWN)
+            {
+                this.longPressed = false;
+            }
+            else if (event == ButtonEvent.LONG)
+            {
+                this.longPressed = true;
+                final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
+                if (param.doesExist ())
+                {
+                    param.resetValue ();
+                    resetCaptureDeadlineMs[this.column] = System.currentTimeMillis () + 350L;
+                    this.notifyMacro (param.getName (16), "Reset");
+                }
+                else
+                {
+                    this.notifyMacro ("Macro " + (this.column + 1), "(Empty)");
+                }
+            }
+            else if (event == ButtonEvent.UP && !this.longPressed)
+            {
+                final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
+                if (param.doesExist ())
+                    this.notifyMacro (param.getName (16), param.getDisplayedValue (16));
+                else
+                    this.notifyMacro ("Macro " + (this.column + 1), "(Empty)");
+            }
+            return;
+        }
+
         if (this.surface.isPressed (ButtonID.UNDO))
         {
             if (event == ButtonEvent.DOWN)
@@ -60,31 +132,113 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
             return;
         }
 
-        if (isSelect)
-        {
-            if (event == ButtonEvent.DOWN)
-                this.getColumnTrack ().selectOrExpandGroup ();
-        }
-        else
+        if (mode == FaderButtonMode.REC_ARM)
             this.recArmCommand.execute (event, velocity);
+        else if (event == ButtonEvent.DOWN)
+            this.getColumnTrack ().selectOrExpandGroup ();
+    }
+
+
+    private void notifyMacro (final String line1, final String line2)
+    {
+        this.surface.getDisplay ().notify (StringUtils.pad (StringUtils.shortenAndFixASCII (line1, 16), 16) + StringUtils.shortenAndFixASCII (line2, 16));
+    }
+
+
+    private static void clearBaselines ()
+    {
+        for (int i = 0; i < 8; i++)
+            baselineValid[i] = false;
+    }
+
+
+    private void updateBaselineState (final long now)
+    {
+        final ICursorTrack cursorTrack = this.model.getCursorTrack ();
+        final ICursorDevice cursorDevice = this.model.getCursorDevice ();
+        final IParameterBank paramBank = cursorDevice.getParameterBank ();
+
+        final int trackPos = cursorTrack.doesExist () ? cursorTrack.getPosition () : -1;
+        final String devName = cursorDevice.doesExist () ? cursorDevice.getName () : "";
+        final String pageName = paramBank.getPageBank ().getSelectedItem ().orElse ("");
+        final String deviceContext = trackPos + "|" + devName + "|" + pageName;
+
+        if (!deviceContext.equals (lastDeviceContext))
+        {
+            lastDeviceContext = deviceContext;
+            clearBaselines ();
+            baselineCaptureDeadlineMs = now + 350L;
+        }
+
+        if (this.model.getBrowser ().isActive ())
+        {
+            final String selectedResult = this.model.getBrowser ().getSelectedResult ();
+            if (selectedResult != null && !selectedResult.isEmpty () && !selectedResult.equals (lastBrowserPreset))
+            {
+                lastBrowserPreset = selectedResult;
+                clearBaselines ();
+                baselineCaptureDeadlineMs = now + 700L;
+            }
+        }
+
+        if (now <= baselineCaptureDeadlineMs)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                final IParameter p = paramBank.getItem (i);
+                baselineValid[i] = p.doesExist ();
+                baselineValues[i] = baselineValid[i] ? p.getValue () : 0;
+            }
+        }
+
+        if (now <= resetCaptureDeadlineMs[this.column])
+        {
+            final IParameter p = paramBank.getItem (this.column);
+            baselineValid[this.column] = p.doesExist ();
+            baselineValues[this.column] = baselineValid[this.column] ? p.getValue () : 0;
+        }
     }
 
 
     /**
      * Get the color to use for the button.
      *
-     * @return The color index, negative if track is selected
+     * @return The color index, plus 0x1000 if track is selected
      */
     public int getButtonColor ()
     {
+        if (isMacroActive (this.surface, this.model))
+        {
+            final long now = System.currentTimeMillis ();
+            this.updateBaselineState (now);
+
+            final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
+            if (!param.doesExist ())
+            {
+                baselineValid[this.column] = false;
+                return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLACK;
+            }
+
+            if (!baselineValid[this.column])
+            {
+                baselineValid[this.column] = true;
+                baselineValues[this.column] = param.getValue ();
+            }
+
+            final boolean isModified = now > baselineCaptureDeadlineMs
+                && now > resetCaptureDeadlineMs[this.column]
+                && Math.abs (param.getValue () - baselineValues[this.column]) > MODIFIED_TOLERANCE;
+            return isModified ? MACRO_COLORS_DIM[this.column] : MACRO_COLORS[this.column];
+        }
+
         final ITrack t = this.getColumnTrack ();
         final int color;
         if (!t.doesExist ())
             color = LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLACK;
-        else if (isSelect)
-            color = LaunchkeyMk3ColorManager.toLaunchkeyColorIndex (t.getColor ());
-        else
+        else if (mode == FaderButtonMode.REC_ARM)
             color = t.isRecArm () ? LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_RED : LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_GREY_LO;
+        else
+            color = LaunchkeyMk3ColorManager.toLaunchkeyColorIndex (t.getColor ());
         return t.isSelected () ? 0x1000 + color : color;
     }
 
@@ -95,22 +249,115 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     }
 
 
-    /**
-     * Toggle between select and record arm.
-     */
-    public static void toggleSelect ()
+    private static boolean isMacroActive (final LaunchkeyMk3ControlSurface surface, final IModel model)
     {
-        isSelect = !isSelect;
+        return surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS) && (model.getBrowser ().isActive () || mode == FaderButtonMode.MACRO);
     }
 
 
     /**
-     * Test if track selection or track record arm is active.
+     * Set the fader button mode.
      *
-     * @return True if selection is active
+     * @param newMode The mode to activate
      */
-    public static boolean isSelect ()
+    public static void setMode (final FaderButtonMode newMode)
     {
-        return isSelect;
+        mode = newMode == null ? FaderButtonMode.SELECT : newMode;
+    }
+
+
+    /**
+     * Handle Arm/Select toggle button events: short press cycles mode, long press resets all
+     * macros when faders are in Device mode.
+     *
+     * @param event The button event
+     * @param surface The control surface
+     * @param model The DAW model
+     */
+    public static void handleToggleButton (final ButtonEvent event, final LaunchkeyMk3ControlSurface surface, final IModel model)
+    {
+        if (event == ButtonEvent.DOWN)
+        {
+            toggleLongPressed = false;
+        }
+        else if (event == ButtonEvent.LONG)
+        {
+            if (surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+            {
+                toggleLongPressed = true;
+                resetAllMacros (surface, model);
+            }
+        }
+        else if (event == ButtonEvent.UP && !toggleLongPressed)
+        {
+            toggleMode (surface);
+        }
+    }
+
+
+    private static void resetAllMacros (final LaunchkeyMk3ControlSurface surface, final IModel model)
+    {
+        final IParameterBank paramBank = model.getCursorDevice ().getParameterBank ();
+        final long deadline = System.currentTimeMillis () + 350L;
+        for (int i = 0; i < 8; i++)
+        {
+            final IParameter p = paramBank.getItem (i);
+            if (p.doesExist ())
+            {
+                p.resetValue ();
+                resetCaptureDeadlineMs[i] = deadline;
+            }
+        }
+        surface.getDisplay ().notify ("Device Macros:  Reset All");
+    }
+
+
+    /**
+     * Cycle fader button mode: 3-way (Select -> RecArm -> Macro) when faders are in Device mode,
+     * otherwise 2-way (Select <-> RecArm).
+     *
+     * @param surface The control surface
+     */
+    public static void toggleMode (final LaunchkeyMk3ControlSurface surface)
+    {
+        if (surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+        {
+            if (mode == FaderButtonMode.SELECT)
+                mode = FaderButtonMode.REC_ARM;
+            else if (mode == FaderButtonMode.REC_ARM)
+                mode = FaderButtonMode.MACRO;
+            else
+                mode = FaderButtonMode.SELECT;
+        }
+        else
+        {
+            mode = mode == FaderButtonMode.REC_ARM ? FaderButtonMode.SELECT : FaderButtonMode.REC_ARM;
+        }
+
+        final String label;
+        if (mode == FaderButtonMode.REC_ARM)
+            label = "Record Arm";
+        else if (mode == FaderButtonMode.MACRO)
+            label = "Device Macros";
+        else
+            label = "Track Select";
+        surface.getDisplay ().notify ("Fader Btns:     " + label);
+    }
+
+
+    /**
+     * Get the LED brightness for the Arm/Select toggle button.
+     *
+     * @param surface The control surface
+     * @param model The DAW model
+     * @return The LED brightness value (0-127)
+     */
+    public static int getToggleButtonBrightness (final LaunchkeyMk3ControlSurface surface, final IModel model)
+    {
+        if (isMacroActive (surface, model))
+            return 75;
+        if (mode == FaderButtonMode.REC_ARM)
+            return 127;
+        return 25;
     }
 }
