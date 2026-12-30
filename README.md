@@ -66,7 +66,7 @@ When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or 
 - **Modified indicator:** Buttons dim automatically when a macro is moved away from its baseline value and return to full brightness at baseline or after reset *(Bitwig's API has no `getDefaultValue()`, so baselines are captured automatically on preset/track/device/page changes and on reset)*.
 - **Short press:** **Peeks** the macro name and current value on the Launchkey LCD without changing the sound.
 - **Long press:** **Resets** the macro to its default value (`resetValue()`).
-- **3-way `Arm/Select` button:** In `Device` fader mode, short press cycles **`Track Select → Record Arm → Device Macros`** (otherwise `Select ↔ RecArm`), and **long press** resets **all 8 macros** at once (`Reset All`).
+- **3-way `Arm/Select` button:** In `Device` or `Volume` fader mode, short press cycles **`Track Select` (Volume faders) → `Record Arm` (Volume faders) → `Device Macros` (Device faders)** with automatic hardware sync (otherwise `Select ↔ RecArm` without changing Send/Custom fader mode). **Long press** in `Device` mode resets **all 8 macros** to their captured preset baselines (`Reset All`).
 - **Configurable default:** Choose **`Default Fader Button Mode`** under **Workflow** (`Track Select`, `Record Arm`, or `Device Macros`) for when the Browser is closed.
 
 ### 7. Workflow & Visual Polish

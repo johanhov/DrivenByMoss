@@ -289,7 +289,7 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
         }
         else if (event == ButtonEvent.UP && !toggleLongPressed)
         {
-            toggleMode (surface);
+            toggleMode (surface, model);
         }
     }
 
@@ -322,35 +322,50 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
 
 
     /**
-     * Cycle fader button mode: 3-way (Select -> RecArm -> Macro) when faders are in Device mode,
-     * otherwise 2-way (Select <-> RecArm).
+     * Cycle fader button mode: 3-way (Select + Volume -> RecArm + Volume -> Macro + Device) when
+     * faders are in Device or Volume mode, otherwise 2-way (Select <-> RecArm).
      *
      * @param surface The control surface
+     * @param model The DAW model
      */
-    public static void toggleMode (final LaunchkeyMk3ControlSurface surface)
+    public static void toggleMode (final LaunchkeyMk3ControlSurface surface, final IModel model)
     {
-        if (surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+        final boolean isDevice = surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS);
+        final boolean isVolume = surface.getFaderModeManager ().isActive (Modes.VOLUME);
+
+        if (isDevice || isVolume)
         {
-            if (mode == FaderButtonMode.SELECT)
+            final FaderButtonMode effectiveMode = isDevice && mode != FaderButtonMode.MACRO && model.getBrowser ().isActive () ? FaderButtonMode.MACRO : mode;
+            if (effectiveMode == FaderButtonMode.SELECT)
+            {
                 mode = FaderButtonMode.REC_ARM;
-            else if (mode == FaderButtonMode.REC_ARM)
+                applyFaderMode (surface, Modes.VOLUME, LaunchkeyMk3ControlSurface.FADER_MODE_VOLUME);
+                surface.getDisplay ().notify ("Fader: Volume   Btns: RecArm");
+            }
+            else if (effectiveMode == FaderButtonMode.REC_ARM)
+            {
                 mode = FaderButtonMode.MACRO;
+                applyFaderMode (surface, Modes.DEVICE_PARAMS, LaunchkeyMk3ControlSurface.FADER_MODE_PARAMS);
+                surface.getDisplay ().notify ("Fader: Device   Btns: Macros");
+            }
             else
+            {
                 mode = FaderButtonMode.SELECT;
-        }
-        else
-        {
-            mode = mode == FaderButtonMode.REC_ARM ? FaderButtonMode.SELECT : FaderButtonMode.REC_ARM;
+                applyFaderMode (surface, Modes.VOLUME, LaunchkeyMk3ControlSurface.FADER_MODE_VOLUME);
+                surface.getDisplay ().notify ("Fader: Volume   Btns: Select");
+            }
+            return;
         }
 
-        final String label;
-        if (mode == FaderButtonMode.REC_ARM)
-            label = "Record Arm";
-        else if (mode == FaderButtonMode.MACRO)
-            label = "Device Macros";
-        else
-            label = "Track Select";
-        surface.getDisplay ().notify ("Fader Btns:     " + label);
+        mode = mode == FaderButtonMode.REC_ARM ? FaderButtonMode.SELECT : FaderButtonMode.REC_ARM;
+        surface.getDisplay ().notify ("Fader Btns:     " + (mode == FaderButtonMode.REC_ARM ? "Record Arm" : "Track Select"));
+    }
+
+
+    private static void applyFaderMode (final LaunchkeyMk3ControlSurface surface, final Modes faderMode, final int hardwareModeCC)
+    {
+        surface.getFaderModeManager ().setActive (faderMode);
+        surface.getMidiOutput ().sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_SELECT, hardwareModeCC);
     }
 
 
