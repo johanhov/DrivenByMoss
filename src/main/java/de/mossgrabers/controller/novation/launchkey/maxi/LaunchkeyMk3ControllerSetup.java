@@ -59,6 +59,7 @@ import de.mossgrabers.framework.controller.valuechanger.TwosComplementValueChang
 import de.mossgrabers.framework.daw.IHost;
 import de.mossgrabers.framework.daw.ITransport;
 import de.mossgrabers.framework.daw.ModelSetup;
+import de.mossgrabers.framework.daw.data.ICursorDevice;
 import de.mossgrabers.framework.daw.midi.IMidiAccess;
 import de.mossgrabers.framework.daw.midi.IMidiInput;
 import de.mossgrabers.framework.daw.midi.IMidiOutput;
@@ -104,7 +105,10 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
 
     private boolean                         isReady           = false;
     private final MidiCaptureBuffer         midiCaptureBuffer = new MidiCaptureBuffer ();
-    private IHwFader                        masterFader       = null;
+    private IHwFader                        masterFader                   = null;
+    private boolean                         lastBrowserActive             = false;
+    private boolean                         pluginWindowOpenBeforeBrowser = false;
+    private int                             browserCloseSeq               = 0;
 
 
     /**
@@ -623,8 +627,48 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     public void flush ()
     {
         this.midiCaptureBuffer.updateTransport (this.model.getTransport ());
+        this.updateBrowserPluginWindowGuard ();
         if (this.isReady && this.getSurface ().isDAWConnected ())
             super.flush ();
+    }
+
+
+    private void updateBrowserPluginWindowGuard ()
+    {
+        final boolean browserActive = this.model.getBrowser ().isActive ();
+        if (browserActive == this.lastBrowserActive)
+            return;
+
+        this.lastBrowserActive = browserActive;
+        this.browserCloseSeq++;
+
+        if (browserActive)
+        {
+            final ICursorDevice dev = this.model.getCursorDevice ();
+            this.pluginWindowOpenBeforeBrowser = dev.doesExist () && dev.isPlugin () && dev.isWindowOpen ();
+        }
+        else if (this.configuration.isKeepPluginWindowClosedAfterBrowser () && !this.pluginWindowOpenBeforeBrowser)
+        {
+            final int seq = this.browserCloseSeq;
+            this.scheduleClosePluginWindow (seq, 150);
+            this.scheduleClosePluginWindow (seq, 400);
+            this.scheduleClosePluginWindow (seq, 800);
+        }
+    }
+
+
+    private void scheduleClosePluginWindow (final int seq, final long delayMs)
+    {
+        this.host.scheduleTask (() -> {
+            if (seq != this.browserCloseSeq || this.model.getBrowser ().isActive () || !this.configuration.isKeepPluginWindowClosedAfterBrowser ())
+                return;
+            final ICursorDevice dev = this.model.getCursorDevice ();
+            if (dev.doesExist () && dev.isPlugin () && dev.isWindowOpen ())
+            {
+                this.browserCloseSeq++;
+                dev.toggleWindowOpen ();
+            }
+        }, delayMs);
     }
 
 

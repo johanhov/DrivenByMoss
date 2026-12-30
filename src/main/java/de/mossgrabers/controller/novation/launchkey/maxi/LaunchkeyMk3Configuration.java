@@ -84,6 +84,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     private FaderButtonMode        defaultFaderButtonMode                = FaderButtonMode.SELECT;
     private boolean                masterFaderControlsSelectedTrack      = false;
     private Runnable               masterFaderModeChangedListener        = null;
+    private boolean                keepPluginWindowClosedAfterBrowser    = true;
     private boolean                captureAllSources                     = true;
     private boolean                captureLaunchkeyKeyboard              = true;
     private final Set<String>      enabledExternalCaptureSources         = new LinkedHashSet<> ();
@@ -141,6 +142,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
             if (this.masterFaderModeChangedListener != null)
                 this.masterFaderModeChangedListener.run ();
         });
+        globalSettings.getEnumSetting ("Keep Plugin Window Closed After Browser", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.keepPluginWindowClosedAfterBrowser = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
 
         // ----------------------------------------------------------------
         // Capture MIDI
@@ -318,6 +320,18 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     public void setMasterFaderModeChangedListener (final Runnable listener)
     {
         this.masterFaderModeChangedListener = listener;
+    }
+
+
+    /**
+     * Should a plugin window that Bitwig auto-opens after closing the Browser be closed
+     * automatically if it was not already open before browsing?
+     *
+     * @return True to keep the plugin window closed after closing the Browser
+     */
+    public boolean isKeepPluginWindowClosedAfterBrowser ()
+    {
+        return this.keepPluginWindowClosedAfterBrowser;
     }
 
 
