@@ -34,4 +34,15 @@ public interface IHwAbsoluteControl extends IHwContinuousControl
      * the bound parameter.
      */
     void disableTakeOver ();
+
+
+    /**
+     * Register a listener that is notified whenever the physical hardware control moves.
+     *
+     * @param observer The listener to notify
+     */
+    default void addPhysicalValueObserver (final Runnable observer)
+    {
+        // Default no-op
+    }
 }

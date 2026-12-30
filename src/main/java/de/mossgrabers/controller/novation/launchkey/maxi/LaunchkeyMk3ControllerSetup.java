@@ -51,6 +51,7 @@ import de.mossgrabers.framework.controller.ISetupFactory;
 import de.mossgrabers.framework.controller.OutputID;
 import de.mossgrabers.framework.controller.color.ColorEx;
 import de.mossgrabers.framework.controller.hardware.BindType;
+import de.mossgrabers.framework.controller.hardware.IHwAbsoluteKnob;
 import de.mossgrabers.framework.controller.hardware.IHwButton;
 import de.mossgrabers.framework.controller.hardware.IHwFader;
 import de.mossgrabers.framework.controller.hardware.IHwLight;
@@ -348,10 +349,23 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     @Override
     protected void registerContinuousCommands ()
     {
+        final LaunchkeyMk3ControlSurface surface = this.getSurface ();
         for (int i = 0; i < 8; i++)
         {
-            this.addAbsoluteKnob (ContinuousID.get (ContinuousID.KNOB1, i), "Knob " + (i + 1), null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_KNOB_1 + i).setIndexInGroup (i);
-            this.addFader (ContinuousID.get (ContinuousID.FADER1, i), "Fader " + (i + 1), null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_1 + i).setIndexInGroup (i);
+            final int index = i;
+            final IHwAbsoluteKnob knob = this.addAbsoluteKnob (ContinuousID.get (ContinuousID.KNOB1, i), "Knob " + (i + 1), null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_KNOB_1 + i);
+            knob.setIndexInGroup (i);
+            knob.addPhysicalValueObserver (() -> {
+                if (surface.getModeManager ().isActive (Modes.DEVICE_PARAMS))
+                    ButtonAreaCommand.notifyMacroControlMoved (index);
+            });
+
+            final IHwFader fader = this.addFader (ContinuousID.get (ContinuousID.FADER1, i), "Fader " + (i + 1), null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_1 + i);
+            fader.setIndexInGroup (i);
+            fader.addPhysicalValueObserver (() -> {
+                if (surface.getFaderModeManager ().isActive (Modes.DEVICE_PARAMS))
+                    ButtonAreaCommand.notifyMacroControlMoved (index);
+            });
         }
 
         this.masterFader = this.addFader (ContinuousID.FADER_MASTER, "Master Fader", null, BindType.CC, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_FADER_MASTER);

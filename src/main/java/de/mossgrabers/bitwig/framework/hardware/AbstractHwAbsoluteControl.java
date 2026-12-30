@@ -82,6 +82,26 @@ public abstract class AbstractHwAbsoluteControl<T extends AbsoluteHardwareContro
 
     /** {@inheritDoc} */
     @Override
+    public void addPhysicalValueObserver (final Runnable observer)
+    {
+        final boolean [] initialized =
+        {
+            false
+        };
+        this.hardwareControl.value ().addValueObserver (value -> {
+            if (!initialized[0])
+            {
+                initialized[0] = true;
+                return;
+            }
+            if (observer != null)
+                observer.run ();
+        });
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
     public void bind (final ContinuousCommand command)
     {
         super.bind (command);

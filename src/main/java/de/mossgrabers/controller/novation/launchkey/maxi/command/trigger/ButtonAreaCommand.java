@@ -57,10 +57,10 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     private static final int        MODIFIED_TOLERANCE        = 2;
     private static final int []     baselineValues            = new int [8];
     private static final boolean [] baselineValid             = new boolean [8];
+    private static final boolean [] userMoved                 = new boolean [8];
     private static final long []    resetCaptureDeadlineMs    = new long [8];
     private static String           lastDeviceContext         = null;
     private static String           lastBrowserPreset         = null;
-    private static long             baselineCaptureDeadlineMs = 0L;
 
     private static FaderButtonMode  mode                      = FaderButtonMode.SELECT;
     private static boolean          toggleLongPressed         = false;
@@ -144,10 +144,25 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     }
 
 
+    /**
+     * Mark a macro slot as physically moved by the user since the last preset/device/page load.
+     *
+     * @param index The macro slot index (0-7)
+     */
+    public static void notifyMacroControlMoved (final int index)
+    {
+        if (index >= 0 && index < 8)
+            userMoved[index] = true;
+    }
+
+
     private static void clearBaselines ()
     {
         for (int i = 0; i < 8; i++)
+        {
             baselineValid[i] = false;
+            userMoved[i] = false;
+        }
     }
 
 
@@ -166,7 +181,6 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
         {
             lastDeviceContext = deviceContext;
             clearBaselines ();
-            baselineCaptureDeadlineMs = now + 350L;
         }
 
         if (this.model.getBrowser ().isActive ())
@@ -176,25 +190,17 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
             {
                 lastBrowserPreset = selectedResult;
                 clearBaselines ();
-                baselineCaptureDeadlineMs = now + 700L;
             }
         }
 
-        if (now <= baselineCaptureDeadlineMs)
+        for (int i = 0; i < 8; i++)
         {
-            for (int i = 0; i < 8; i++)
+            if (!userMoved[i] || now <= resetCaptureDeadlineMs[i])
             {
                 final IParameter p = paramBank.getItem (i);
                 baselineValid[i] = p.doesExist ();
                 baselineValues[i] = baselineValid[i] ? p.getValue () : 0;
             }
-        }
-
-        if (now <= resetCaptureDeadlineMs[this.column])
-        {
-            final IParameter p = paramBank.getItem (this.column);
-            baselineValid[this.column] = p.doesExist ();
-            baselineValues[this.column] = baselineValid[this.column] ? p.getValue () : 0;
         }
     }
 
@@ -215,17 +221,13 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
             if (!param.doesExist ())
             {
                 baselineValid[this.column] = false;
+                userMoved[this.column] = false;
                 return LaunchkeyMk3ColorManager.LAUNCHKEY_COLOR_BLACK;
             }
 
-            if (!baselineValid[this.column])
-            {
-                baselineValid[this.column] = true;
-                baselineValues[this.column] = param.getValue ();
-            }
-
-            final boolean isModified = now > baselineCaptureDeadlineMs
+            final boolean isModified = userMoved[this.column]
                 && now > resetCaptureDeadlineMs[this.column]
+                && baselineValid[this.column]
                 && Math.abs (param.getValue () - baselineValues[this.column]) > MODIFIED_TOLERANCE;
             return isModified ? MACRO_COLORS_DIM[this.column] : MACRO_COLORS[this.column];
         }
