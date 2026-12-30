@@ -27,9 +27,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -114,6 +116,7 @@ public class BrowserView extends AbstractView<LaunchkeyMk3ControlSurface, Launch
     private static final long []     COLLECTION_LENGTHS = new long [8];
     private static long              lastSyncCheckMs    = 0L;
     private static int               collectionSwitchSeq = 0;
+    private static volatile boolean  suppressAutoInit   = false;
 
     static
     {
@@ -382,6 +385,46 @@ public class BrowserView extends AbstractView<LaunchkeyMk3ControlSurface, Launch
                 return presetName;
         }
         return "";
+    }
+
+
+    /**
+     * Suppress or re-enable automatic search-clear/My Library initialization when opening the
+     * Browser programmatically.
+     *
+     * @param suppress True to skip automatic initialization on BrowserView activation
+     */
+    public static void setSuppressAutoInit (final boolean suppress)
+    {
+        suppressAutoInit = suppress;
+    }
+
+
+    /**
+     * Find all 0-based collection indices that contain the given preset name.
+     *
+     * @param presetName The preset name (with or without .bwpreset extension)
+     * @return List of 0-based collection indices
+     */
+    public static List<Integer> getCollectionsForPreset (final String presetName)
+    {
+        final List<Integer> result = new ArrayList<> ();
+        if (presetName == null)
+            return result;
+        final String trimmed = presetName.trim ();
+        if (trimmed.isEmpty ())
+            return result;
+
+        refreshCollections (true);
+        final String lower = trimmed.toLowerCase (Locale.ROOT);
+        final String base = lower.endsWith (".bwpreset") ? lower.substring (0, lower.length () - 9) : lower;
+        for (int i = 0; i < COLLECTION_PRESETS.length; i++)
+        {
+            final Set<String> set = COLLECTION_PRESETS[i];
+            if (set != null && (set.contains (lower) || set.contains (base)))
+                result.add (Integer.valueOf (i));
+        }
+        return result;
     }
 
 
@@ -668,7 +711,8 @@ public class BrowserView extends AbstractView<LaunchkeyMk3ControlSurface, Launch
             this.surface.getMidiOutput ().sendCCEx (15, LaunchkeyMk3ControlSurface.LAUNCHKEY_VIEW_SELECT, LaunchkeyMk3ControlSurface.PAD_MODE_SESSION);
             this.surface.getPadGrid ().setView (Views.BROWSER);
             final int seq = ++collectionSwitchSeq;
-            this.initBrowserOnOpen (seq, 4);
+            if (!suppressAutoInit)
+                this.initBrowserOnOpen (seq, 4);
         }
         else if (browser.isActive ())
         {

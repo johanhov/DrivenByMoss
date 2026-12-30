@@ -70,6 +70,7 @@ When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or 
 - **Configurable default:** Choose **`Default Fader Button Mode`** under **Workflow** (`Track Select`, `Record Arm`, or `Device Macros`) for when the Browser is closed.
 
 ### 7. Workflow & Visual Polish
+- **Save Preset Variant (`Shift` + `Loop`, macOS):** Focuses the Device Panel on the track's active instrument, opens Bitwig's **Save Preset to Library** dialog (preserving original Creator, Category, Tags, and Description), auto-fills the next free `<Name>_var1` / `_var2` variant name (resolving your configured Bitwig User Library path from Bitwig's `.prefs` so variants sort neatly below the original), and after saving automatically adds the new preset to the same Bitwig collection(s) as the original in a single Browser pass.
 - **`Default Fader Mode`** setting under **Workflow** (`Device` default, `Volume`, `Send 1`, `Send 2`), automatically synced to the Launchkey hardware on connect.
 - **`Master Fader Mode`** setting under **Workflow** (`Master Volume` default, or `Selected Track Volume` so the 9th fader follows the selected track live and displays its name + volume on the Launchkey LCD across all fader modes).
 - **`Keep Plugin Window Closed After Browser`** setting under **Workflow** (`On` default / `Off`). Automatically closes a plugin window that Bitwig pops open after closing the Browser if it was not already open before browsing.

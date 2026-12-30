@@ -37,7 +37,10 @@ import de.mossgrabers.framework.view.Views;
  */
 public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration>
 {
+    public static final short          KVK_A                 = 0x00;
     public static final short          KVK_RETURN            = 0x24;
+    public static final short          KVK_TAB               = 0x30;
+    public static final long           KCG_EVENT_FLAG_MASK_COMMAND = 0x00100000L;
     private static final short         KVK_DOWN_ARROW        = 0x7D;
     private static final short         KVK_UP_ARROW          = 0x7E;
     private static final int           KCG_HID_TAP           = 0;
@@ -63,6 +66,8 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
         void CGEventSetFlags (Pointer event, long flags);
 
         void CGEventPost (int tap, Pointer event);
+
+        void CGEventKeyboardSetUnicodeString (Pointer event, long stringLength, char [] unicodeString);
 
         void CFRelease (Pointer ref);
     }
@@ -259,22 +264,78 @@ public class LaunchkeyMk3ArrowCommand extends AbstractTriggerCommand<LaunchkeyMk
      */
     public static void sendMacKey (final short keyCode)
     {
+        sendMacKeyWithFlags (keyCode, 0L);
+    }
+
+
+    /**
+     * Send a macOS virtual key press/release with modifier flags via CoreGraphics.
+     *
+     * @param keyCode The macOS virtual key code
+     * @param flags The CGEventFlags modifier mask
+     */
+    public static void sendMacKeyWithFlags (final short keyCode, final long flags)
+    {
+        if (!System.getProperty ("os.name", "").toLowerCase ().contains ("mac"))
+            return;
         try
         {
             final CoreGraphics cg = CoreGraphics.INSTANCE;
             final Pointer down = cg.CGEventCreateKeyboardEvent (Pointer.NULL, keyCode, true);
             if (down != null)
             {
-                cg.CGEventSetFlags (down, 0L);
+                cg.CGEventSetFlags (down, flags);
                 cg.CGEventPost (KCG_HID_TAP, down);
                 cg.CFRelease (down);
             }
             final Pointer up = cg.CGEventCreateKeyboardEvent (Pointer.NULL, keyCode, false);
             if (up != null)
             {
-                cg.CGEventSetFlags (up, 0L);
+                cg.CGEventSetFlags (up, flags);
                 cg.CGEventPost (KCG_HID_TAP, up);
                 cg.CFRelease (up);
+            }
+        }
+        catch (final Throwable ex)
+        {
+            // Ignore if native keyboard event is unavailable
+        }
+    }
+
+
+    /**
+     * Type Unicode text into the currently focused macOS input field via CoreGraphics.
+     *
+     * @param text The text to type
+     */
+    public static void sendMacUnicodeText (final String text)
+    {
+        if (text == null || text.isEmpty () || !System.getProperty ("os.name", "").toLowerCase ().contains ("mac"))
+            return;
+        try
+        {
+            final CoreGraphics cg = CoreGraphics.INSTANCE;
+            final int maxChunk = 16;
+            for (int offset = 0; offset < text.length (); offset += maxChunk)
+            {
+                final int end = Math.min (offset + maxChunk, text.length ());
+                final char [] chunk = text.substring (offset, end).toCharArray ();
+                final Pointer down = cg.CGEventCreateKeyboardEvent (Pointer.NULL, (short) 0, true);
+                if (down != null)
+                {
+                    cg.CGEventSetFlags (down, 0L);
+                    cg.CGEventKeyboardSetUnicodeString (down, chunk.length, chunk);
+                    cg.CGEventPost (KCG_HID_TAP, down);
+                    cg.CFRelease (down);
+                }
+                final Pointer up = cg.CGEventCreateKeyboardEvent (Pointer.NULL, (short) 0, false);
+                if (up != null)
+                {
+                    cg.CGEventSetFlags (up, 0L);
+                    cg.CGEventKeyboardSetUnicodeString (up, chunk.length, chunk);
+                    cg.CGEventPost (KCG_HID_TAP, up);
+                    cg.CFRelease (up);
+                }
             }
         }
         catch (final Throwable ex)

@@ -13,6 +13,7 @@ import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.ButtonA
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.DeviceLockCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3ArrowCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3CaptureMidiCommand;
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3LoopCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3PlayCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3Scene1Command;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
@@ -39,7 +40,6 @@ import de.mossgrabers.framework.command.trigger.track.SelectPrevNextTrackCommand
 import de.mossgrabers.framework.command.trigger.transport.ConfiguredRecordCommand;
 import de.mossgrabers.framework.command.trigger.transport.MetronomeCommand;
 import de.mossgrabers.framework.command.trigger.transport.StopCommand;
-import de.mossgrabers.framework.command.trigger.transport.ToggleLoopCommand;
 import de.mossgrabers.framework.command.trigger.view.FeatureGroupButtonColorSupplier;
 import de.mossgrabers.framework.command.trigger.view.ViewButtonCommand;
 import de.mossgrabers.framework.command.trigger.view.ViewMultiSelectCommand;
@@ -267,7 +267,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.addButton (ButtonID.STOP, "Stop", new StopCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_STOP, () -> !t.isPlaying ());
         final ConfiguredRecordCommand<LaunchkeyMk3ControlSurface, LaunchkeyMk3Configuration> recordCommand = new ConfiguredRecordCommand<> (this.model, surface);
         this.addButton (ButtonID.RECORD, "Record", recordCommand, 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_RECORD, (BooleanSupplier) recordCommand::isLit);
-        this.addButton (ButtonID.REPEAT, "Repeat", new ToggleLoopCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_LOOP, t::isLoop);
+        this.addButton (ButtonID.REPEAT, "Repeat", new LaunchkeyMk3LoopCommand (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_LOOP, t::isLoop);
 
         this.addButton (ButtonID.NEW, "Capture MIDI", new LaunchkeyMk3CaptureMidiCommand (this.model, surface, this.midiCaptureBuffer), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CAPTURE_MIDI);
         this.addButton (ButtonID.QUANTIZE, "Quantize", new QuantizeCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_QUANTIZE);
