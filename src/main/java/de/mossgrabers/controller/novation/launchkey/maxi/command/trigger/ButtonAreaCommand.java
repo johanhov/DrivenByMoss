@@ -102,8 +102,7 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
                 final IParameter param = this.model.getCursorDevice ().getParameterBank ().getItem (this.column);
                 if (param.doesExist ())
                 {
-                    param.resetValue ();
-                    resetCaptureDeadlineMs[this.column] = System.currentTimeMillis () + 350L;
+                    restoreMacro (this.column, param);
                     this.notifyMacro (param.getName (16), "Reset");
                 }
                 else
@@ -295,18 +294,28 @@ public class ButtonAreaCommand extends AbstractTriggerCommand<LaunchkeyMk3Contro
     }
 
 
+    private static void restoreMacro (final int index, final IParameter param)
+    {
+        if (baselineValid[index])
+        {
+            param.setValue (baselineValues[index]);
+        }
+        else
+        {
+            param.resetValue ();
+            resetCaptureDeadlineMs[index] = System.currentTimeMillis () + 350L;
+        }
+    }
+
+
     private static void resetAllMacros (final LaunchkeyMk3ControlSurface surface, final IModel model)
     {
         final IParameterBank paramBank = model.getCursorDevice ().getParameterBank ();
-        final long deadline = System.currentTimeMillis () + 350L;
         for (int i = 0; i < 8; i++)
         {
             final IParameter p = paramBank.getItem (i);
             if (p.doesExist ())
-            {
-                p.resetValue ();
-                resetCaptureDeadlineMs[i] = deadline;
-            }
+                restoreMacro (i, p);
         }
         surface.getDisplay ().notify ("Device Macros:  Reset All");
     }
