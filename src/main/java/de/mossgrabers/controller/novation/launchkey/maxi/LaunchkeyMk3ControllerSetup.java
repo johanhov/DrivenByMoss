@@ -60,6 +60,8 @@ import de.mossgrabers.framework.daw.IHost;
 import de.mossgrabers.framework.daw.ITransport;
 import de.mossgrabers.framework.daw.ModelSetup;
 import de.mossgrabers.framework.daw.data.ICursorDevice;
+import de.mossgrabers.framework.daw.data.bank.ISceneBank;
+import de.mossgrabers.framework.daw.data.bank.ITrackBank;
 import de.mossgrabers.framework.daw.midi.IMidiAccess;
 import de.mossgrabers.framework.daw.midi.IMidiInput;
 import de.mossgrabers.framework.daw.midi.IMidiOutput;
@@ -109,6 +111,8 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
     private boolean                         lastBrowserActive             = false;
     private boolean                         pluginWindowOpenBeforeBrowser = false;
     private int                             browserCloseSeq               = 0;
+    private int                             lastFollowedTrackPos          = -1;
+    private int                             lastFollowedSceneIndex        = -1;
 
 
     /**
@@ -629,7 +633,58 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.midiCaptureBuffer.updateTransport (this.model.getTransport ());
         this.updateBrowserPluginWindowGuard ();
         if (this.isReady && this.getSurface ().isDAWConnected ())
+        {
+            this.updateFollowSelectedClip ();
             super.flush ();
+        }
+    }
+
+
+    private void updateFollowSelectedClip ()
+    {
+        final int clipTrackPos = this.model.getSelectedLauncherClipTrackIndex ();
+        final int clipSceneIndex = this.model.getSelectedLauncherClipSceneIndex ();
+
+        if (!this.configuration.isFollowSelectedClip ())
+        {
+            this.lastFollowedTrackPos = clipTrackPos;
+            this.lastFollowedSceneIndex = clipSceneIndex;
+            return;
+        }
+
+        if (clipTrackPos >= 0 && clipSceneIndex >= 0 && (clipTrackPos != this.lastFollowedTrackPos || clipSceneIndex != this.lastFollowedSceneIndex))
+        {
+            this.lastFollowedTrackPos = clipTrackPos;
+            this.lastFollowedSceneIndex = clipSceneIndex;
+
+            final ITrackBank tb = this.model.getCurrentTrackBank ();
+            final int tbScroll = tb.getScrollPosition ();
+            final int tbPage = Math.max (1, tb.getPageSize ());
+            if (clipTrackPos < tbScroll || clipTrackPos >= tbScroll + tbPage)
+            {
+                final int itemCount = tb.getItemCount ();
+                final int maxScroll = itemCount > tbPage ? itemCount - tbPage : 0;
+                final int pageAligned = (clipTrackPos / tbPage) * tbPage;
+                final int targetTrackScroll = Math.max (0, Math.min (pageAligned, maxScroll));
+                this.host.scheduleTask (() -> tb.scrollTo (targetTrackScroll, false), 10);
+            }
+
+            final ISceneBank sb = tb.getSceneBank ();
+            final int sbScroll = sb.getScrollPosition ();
+            final int sbPage = Math.max (1, sb.getPageSize ());
+            if (clipSceneIndex < sbScroll || clipSceneIndex >= sbScroll + sbPage)
+            {
+                final int itemCount = sb.getItemCount ();
+                final int maxScroll = itemCount > sbPage ? itemCount - sbPage : 0;
+                final int targetSceneScroll = Math.max (0, Math.min (clipSceneIndex, maxScroll));
+                final ISceneBank mainSb = this.model.getSceneBank ();
+                this.host.scheduleTask (() -> {
+                    sb.scrollTo (targetSceneScroll, false);
+                    if (mainSb != sb)
+                        mainSb.scrollTo (targetSceneScroll, false);
+                }, 10);
+            }
+        }
     }
 
 

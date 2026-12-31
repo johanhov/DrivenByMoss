@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.bitwig.extension.controller.api.Application;
 import com.bitwig.extension.controller.api.Arranger;
 import com.bitwig.extension.controller.api.BooleanValue;
+import com.bitwig.extension.controller.api.Clip;
 import com.bitwig.extension.controller.api.ControllerHost;
 import com.bitwig.extension.controller.api.CursorDeviceFollowMode;
 import com.bitwig.extension.controller.api.CursorDeviceLayer;
@@ -73,6 +74,7 @@ public class ModelImpl extends AbstractModel
     private final Map<Integer, ISceneBank> sceneBanks              = HashMap.newHashMap (1);
     private final Map<Integer, ISlotBank>  slotBanks               = HashMap.newHashMap (1);
     private final SceneBank                sceneBank;
+    private final Clip                     globalLauncherCursorClip;
     private FocusedParameterImpl           focusedParameter        = null;
 
 
@@ -109,6 +111,10 @@ public class ModelImpl extends AbstractModel
 
         this.mixer = new MixerImpl (controllerHost.createMixer ());
         this.groove = new GrooveImpl (controllerHost, this.valueChanger);
+        this.globalLauncherCursorClip = controllerHost.createLauncherCursorClip (1, 1);
+        this.globalLauncherCursorClip.exists ().markInterested ();
+        this.globalLauncherCursorClip.getTrack ().position ().markInterested ();
+        this.globalLauncherCursorClip.clipLauncherSlot ().sceneIndex ().markInterested ();
 
         final int numSends = this.modelSetup.getNumSends ();
         final int numScenes = this.modelSetup.getNumScenes ();
@@ -338,6 +344,22 @@ public class ModelImpl extends AbstractModel
     public void ensureClip ()
     {
         this.getNoteClip (0, 0);
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public int getSelectedLauncherClipTrackIndex ()
+    {
+        return this.globalLauncherCursorClip.exists ().get () ? this.globalLauncherCursorClip.getTrack ().position ().get () : -1;
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public int getSelectedLauncherClipSceneIndex ()
+    {
+        return this.globalLauncherCursorClip.exists ().get () ? this.globalLauncherCursorClip.clipLauncherSlot ().sceneIndex ().get () : -1;
     }
 
 

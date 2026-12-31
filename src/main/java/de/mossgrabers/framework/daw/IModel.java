@@ -379,6 +379,28 @@ public interface IModel
 
 
     /**
+     * Get the 0-based track position of the globally selected Launcher clip, or -1 if none.
+     *
+     * @return The track index or -1
+     */
+    default int getSelectedLauncherClipTrackIndex ()
+    {
+        return -1;
+    }
+
+
+    /**
+     * Get the 0-based scene index of the globally selected Launcher clip, or -1 if none.
+     *
+     * @return The scene index or -1
+     */
+    default int getSelectedLauncherClipSceneIndex ()
+    {
+        return -1;
+    }
+
+
+    /**
      * Needs to be called on shutdown in case there is anything to clean up.
      */
     void cleanup ();

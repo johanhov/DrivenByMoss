@@ -75,6 +75,7 @@ When the faders are in **`Device`** mode and the **Bitwig Browser is open** (or 
 - **`Default Fader Mode`** setting under **Workflow** (`Device` default, `Volume`, `Send 1`, `Send 2`), automatically synced to the Launchkey hardware on connect.
 - **`Master Fader Mode`** setting under **Workflow** (`Master Volume` default, or `Selected Track Volume` so the 9th fader follows the selected track live and displays its name + volume on the Launchkey LCD across all fader modes).
 - **`Keep Plugin Window Closed After Browser`** setting under **Workflow** (`On` default / `Off`). Automatically closes a plugin window that Bitwig pops open after closing the Browser if it was not already open before browsing.
+- **`Follow Selected Clip (Grid Focus)`** setting under **Workflow** (`On` default / `Off`). Automatically scrolls the Launchkey 2×8 track/scene pad frame onto any Clip Launcher clip you click with the mouse if it is outside the currently visible frame, without interfering with manual `▲` / `▼` or `Shift` + `◄ / ►` scrolling.
 - **`Playing Clip Pad Action`** setting under **Workflow** (`Retrigger` or `Stop` as short-press action on playing clips; long-press does the opposite).
 - **Track-colored clip feedback:** Playing/pulsing and queued/stopped clips pulse or blink using the track's color instead of always green.
 - **Full Bitwig 6.2 color palette support:** 27 distinct pad colors across all 8 built-in palettes (*Classic, Overcast, Demeter, Ice Pops, Kelvin, Madeira, Phobos, U-Bahn*) plus custom user palettes.

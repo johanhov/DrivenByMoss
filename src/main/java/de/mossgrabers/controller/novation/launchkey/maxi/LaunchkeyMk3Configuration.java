@@ -100,6 +100,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     private boolean                masterFaderControlsSelectedTrack      = false;
     private Runnable               masterFaderModeChangedListener        = null;
     private boolean                keepPluginWindowClosedAfterBrowser    = true;
+    private boolean                followSelectedClip                    = true;
     private boolean                captureAllSources                     = true;
     private boolean                captureLaunchkeyKeyboard              = true;
     private StoppedTempoMatchMode  stoppedTempoMatchMode                 = StoppedTempoMatchMode.STRETCH_AND_ORIGINAL;
@@ -159,6 +160,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
                 this.masterFaderModeChangedListener.run ();
         });
         globalSettings.getEnumSetting ("Keep Plugin Window Closed After Browser", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.keepPluginWindowClosedAfterBrowser = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
+        globalSettings.getEnumSetting ("Follow Selected Clip (Grid Focus)", CATEGORY_WORKFLOW, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> this.followSelectedClip = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value));
 
         // ----------------------------------------------------------------
         // Capture MIDI
@@ -332,6 +334,17 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     public void setCaptureSourcesChangedListener (final Runnable listener)
     {
         this.captureSourcesChangedListener = listener;
+    }
+
+
+    /**
+     * Should the 2x8 track/scene pad frame follow the clicked/selected track and clip?
+     *
+     * @return True to scroll the grid frame to the selected track and clip scene
+     */
+    public boolean isFollowSelectedClip ()
+    {
+        return this.followSelectedClip;
     }
 
 
