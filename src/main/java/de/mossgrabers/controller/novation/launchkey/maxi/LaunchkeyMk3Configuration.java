@@ -50,6 +50,14 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         MACRO
     }
 
+    /** How Capture MIDI handles tempo when recording while transport is stopped. */
+    public enum StoppedTempoMatchMode
+    {
+        OFF,
+        STRETCH_ONLY,
+        STRETCH_AND_ORIGINAL
+    }
+
     private static final String [] DEFAULT_FADER_MODE_OPTIONS =
     {
         "Device",
@@ -77,6 +85,13 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         "Selected Below"
     };
 
+    private static final String [] STOPPED_TEMPO_MATCH_OPTIONS =
+    {
+        "Off",
+        "Stretch Only",
+        "Stretch + Original"
+    };
+
     private boolean                stopPlayingClipOnPress                = false;
     private boolean                pluginWindowPresetNavigation          = true;
     private boolean                autoSelectFirstPresetOnCollectionChange = true;
@@ -87,6 +102,7 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     private boolean                keepPluginWindowClosedAfterBrowser    = true;
     private boolean                captureAllSources                     = true;
     private boolean                captureLaunchkeyKeyboard              = true;
+    private StoppedTempoMatchMode  stoppedTempoMatchMode                 = StoppedTempoMatchMode.STRETCH_AND_ORIGINAL;
     private final Set<String>      enabledExternalCaptureSources         = new LinkedHashSet<> ();
     private Runnable               captureSourcesChangedListener         = null;
     /**
@@ -150,6 +166,14 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
         globalSettings.getEnumSetting ("Capture Sources", CATEGORY_CAPTURE_MIDI, CAPTURE_SOURCES_OPTIONS, CAPTURE_SOURCES_OPTIONS[0]).addValueObserver (value -> {
             this.captureAllSources = CAPTURE_SOURCES_OPTIONS[0].equals (value);
             this.notifyCaptureSourcesChanged ();
+        });
+        globalSettings.getEnumSetting ("Stopped Tempo Match", CATEGORY_CAPTURE_MIDI, STOPPED_TEMPO_MATCH_OPTIONS, STOPPED_TEMPO_MATCH_OPTIONS[2]).addValueObserver (value -> {
+            if (STOPPED_TEMPO_MATCH_OPTIONS[0].equals (value))
+                this.stoppedTempoMatchMode = StoppedTempoMatchMode.OFF;
+            else if (STOPPED_TEMPO_MATCH_OPTIONS[1].equals (value))
+                this.stoppedTempoMatchMode = StoppedTempoMatchMode.STRETCH_ONLY;
+            else
+                this.stoppedTempoMatchMode = StoppedTempoMatchMode.STRETCH_AND_ORIGINAL;
         });
         globalSettings.getEnumSetting ("Launchkey Keyboard", CATEGORY_CAPTURE_MIDI, PLUGIN_PRESET_NAV_OPTIONS, PLUGIN_PRESET_NAV_OPTIONS[1]).addValueObserver (value -> {
             this.captureLaunchkeyKeyboard = PLUGIN_PRESET_NAV_OPTIONS[1].equals (value);
@@ -233,6 +257,17 @@ public class LaunchkeyMk3Configuration extends AbstractConfiguration
     public FaderButtonMode getDefaultFaderButtonMode ()
     {
         return this.defaultFaderButtonMode;
+    }
+
+
+    /**
+     * Get how Capture MIDI handles tempo matching when transport is stopped.
+     *
+     * @return The stopped tempo match mode
+     */
+    public StoppedTempoMatchMode getStoppedTempoMatchMode ()
+    {
+        return this.stoppedTempoMatchMode;
     }
 
 
