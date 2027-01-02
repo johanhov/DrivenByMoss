@@ -43,7 +43,7 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
     private static final File    DEFAULT_USER_PRESETS_DIR = new File (System.getProperty ("user.home"), "Documents/Bitwig Studio/Library/Presets");
     private static final File    BITWIG_PREFS_DIR         = new File (System.getProperty ("user.home"), "Library/Application Support/Bitwig/Bitwig Studio/prefs");
     private static final Pattern LIBRARY_PATH_PATTERN     = Pattern.compile ("(/[^\\x00\\r\\n]{5,240}Bitwig Studio/Library)");
-    private static final Pattern VERSION_SUFFIX           = Pattern.compile ("(?i)(?:_var(\\d+)|(?:_|\\s)+(?:\\(var(\\d+)\\)|var(\\d+))|_(\\d+))$");
+    private static final Pattern VERSION_SUFFIX           = Pattern.compile ("(?i)(?:_(?:var|mut)(\\d+)|(?:_|\\s)+(?:\\(var(\\d+)\\)|var(\\d+))|_(\\d+))$");
     private static final int     MAX_POLL_TICKS           = 120;
     private static final int     POLL_INTERVAL_MS         = 500;
 
@@ -145,7 +145,6 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
     private void openAndFillSaveDialog (final int seq, final ICursorDevice cursorDevice)
     {
         final String origPresetName = cursorDevice.getPresetName () == null ? "" : cursorDevice.getPresetName ().trim ();
-        final List<Integer> targetCollections = BrowserView.getCollectionsForPreset (origPresetName);
         final Path presetsRoot = resolveUserPresetsDir ().toPath ();
 
         String baseName = VERSION_SUFFIX.matcher (origPresetName).replaceAll ("").trim ();
@@ -153,6 +152,10 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
             baseName = cursorDevice.getName () == null ? "Preset" : cursorDevice.getName ().trim ();
         if (baseName.isEmpty ())
             baseName = "Preset";
+
+        List<Integer> targetCollections = BrowserView.getCollectionsForPreset (origPresetName);
+        if (targetCollections.isEmpty () && !baseName.equalsIgnoreCase (origPresetName))
+            targetCollections = BrowserView.getCollectionsForPreset (baseName);
 
         final String variantName = computeNextVariantName (presetsRoot, baseName);
         final long saveStartTimeMs = System.currentTimeMillis ();
@@ -207,7 +210,7 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
     }
 
 
-    private static File resolveUserPresetsDir ()
+    static File resolveUserPresetsDir ()
     {
         if (cachedUserPresetsDir != null && cachedUserPresetsDir.isDirectory ())
             return cachedUserPresetsDir;

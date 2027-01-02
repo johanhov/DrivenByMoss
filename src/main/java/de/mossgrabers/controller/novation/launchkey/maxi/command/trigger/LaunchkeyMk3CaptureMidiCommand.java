@@ -4,27 +4,48 @@
 
 package de.mossgrabers.controller.novation.launchkey.maxi.command.trigger;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration;
 import de.mossgrabers.controller.novation.launchkey.maxi.LaunchkeyMk3Configuration.StoppedTempoMatchMode;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.MidiCaptureBuffer;
+import de.mossgrabers.controller.novation.launchkey.maxi.view.BrowserView;
 import de.mossgrabers.framework.command.trigger.clip.NewCommand;
+import de.mossgrabers.framework.daw.IApplication;
+import de.mossgrabers.framework.daw.IBrowser;
 import de.mossgrabers.framework.daw.IModel;
 import de.mossgrabers.framework.daw.ITransport;
 import de.mossgrabers.framework.daw.clip.INoteClip;
 import de.mossgrabers.framework.daw.clip.NotePosition;
+import de.mossgrabers.framework.daw.data.ICursorDevice;
+import de.mossgrabers.framework.daw.data.IDevice;
 import de.mossgrabers.framework.daw.data.ISlot;
 import de.mossgrabers.framework.daw.data.ITrack;
+import de.mossgrabers.framework.daw.data.bank.IDeviceBank;
+import de.mossgrabers.framework.daw.data.bank.IParameterBank;
 import de.mossgrabers.framework.daw.data.bank.ISceneBank;
 import de.mossgrabers.framework.daw.data.bank.ISlotBank;
+import de.mossgrabers.framework.parameter.IParameter;
 import de.mossgrabers.framework.utils.ButtonEvent;
+import de.mossgrabers.framework.utils.StringUtils;
 
 
 /**
@@ -53,8 +74,15 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
     private static final double     MIN_ON_GRID_RATIO    = 0.75;
     private static final double     MIN_AVG_RAW_SCORE    = 0.72;
     private static final double     MIN_BPM_DIFF_STRETCH = 2.0;
+    private static final File       MUTATE_SCRIPT        = new File (System.getProperty ("user.home"), "Documents/LaunchKey49 controller/scripts/mutate_synth.py");
+    private static final Pattern    JSON_OK_PATTERN      = Pattern.compile ("\"ok\"\\s*:\\s*true");
+    private static final Pattern    JSON_NAME_PATTERN    = Pattern.compile ("\"presetName\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern    JSON_ERROR_PATTERN   = Pattern.compile ("\"error\"\\s*:\\s*\"([^\"]+)\"");
+
+    private static int              mutateSeq            = 0;
 
     private final MidiCaptureBuffer captureBuffer;
+    private boolean                 longPressed          = false;
 
 
     private static final class NoteWrite
@@ -115,8 +143,27 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
     @Override
     public void executeNormal (final ButtonEvent event)
     {
+        if (event == ButtonEvent.DOWN)
+        {
+            this.longPressed = false;
+            return;
+        }
+
+        if (event == ButtonEvent.LONG)
+        {
+            this.longPressed = true;
+            this.triggerSynthMutate ();
+            return;
+        }
+
         if (event != ButtonEvent.UP)
             return;
+
+        if (this.longPressed)
+        {
+            this.longPressed = false;
+            return;
+        }
 
         this.captureBuffer.ensureExternalMidiConnected ();
 
@@ -395,5 +442,415 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
             else
                 this.surface.getDisplay ().notify ("Captured " + clipData.noteCount + " notes (" + clipData.bars + " bar" + (clipData.bars == 1 ? "" : "s") + ")");
         }, 150);
+    }
+
+
+    private void triggerSynthMutate ()
+    {
+        final ICursorDevice cursorDevice = this.model.getCursorDevice ();
+        if (!cursorDevice.doesExist ())
+        {
+            this.notifyMutate ("Mutate:", "No device");
+            return;
+        }
+
+        final int seq = ++mutateSeq;
+        final IBrowser browser = this.model.getBrowser ();
+        if (browser.isActive ())
+        {
+            final String browserPresetName = normalizePresetStem (browser.getSelectedResult ());
+            browser.stopBrowsing (true);
+            this.surface.scheduleTask ( () -> this.selectInstrumentAndMutate (seq, cursorDevice, browserPresetName), 350);
+            return;
+        }
+
+        this.selectInstrumentAndMutate (seq, cursorDevice, "");
+    }
+
+
+    private void selectInstrumentAndMutate (final int seq, final ICursorDevice cursorDevice, final String fallbackPresetName)
+    {
+        if (seq != mutateSeq)
+            return;
+
+        if (!cursorDevice.isPinned ())
+        {
+            final IDeviceBank bank = cursorDevice.getDeviceBank ();
+            for (int i = 0; i < bank.getPageSize (); i++)
+            {
+                final IDevice d = bank.getItem (i);
+                if (d.doesExist () && d.isEnabled () && d.isInstrument ())
+                {
+                    if (!d.getName ().equals (cursorDevice.getName ()))
+                    {
+                        d.select ();
+                        this.surface.scheduleTask ( () -> this.startMutateWorker (seq, cursorDevice, fallbackPresetName), 100);
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+
+        this.startMutateWorker (seq, cursorDevice, fallbackPresetName);
+    }
+
+
+    private void startMutateWorker (final int seq, final ICursorDevice cursorDevice, final String fallbackPresetName)
+    {
+        if (seq != mutateSeq)
+            return;
+
+        final String deviceName = cursorDevice.getName () == null ? "" : cursorDevice.getName ().trim ();
+        final String devLower = deviceName.toLowerCase (Locale.ROOT);
+        final boolean isDeepSynth = devLower.contains ("zebra3") || devLower.contains ("zebra 3")
+            || devLower.contains ("noisy2") || devLower.contains ("noisy 2")
+            || devLower.contains ("phaseplant") || devLower.contains ("phase plant")
+            || devLower.contains ("ctrl-e") || devLower.contains ("ctrle");
+        if (!isDeepSynth)
+        {
+            this.mutateMacrosFallback (cursorDevice, deviceName);
+            return;
+        }
+
+        String presetName = cursorDevice.getPresetName () == null ? "" : cursorDevice.getPresetName ().trim ();
+        if (presetName.isEmpty () && fallbackPresetName != null)
+            presetName = fallbackPresetName.trim ();
+        if (presetName.isEmpty ())
+        {
+            this.mutateMacrosFallback (cursorDevice, deviceName);
+            return;
+        }
+
+        final File scriptFile = resolveMutateScript ();
+        if (scriptFile == null || !scriptFile.isFile ())
+        {
+            this.mutateMacrosFallback (cursorDevice, deviceName);
+            return;
+        }
+
+        final String presetsRoot = LaunchkeyMk3LoopCommand.resolveUserPresetsDir ().getAbsolutePath ();
+        final String amount = this.surface.getConfiguration ().getSynthMutateAmount ();
+        final AtomicReference<String> resultRef = new AtomicReference<> (null);
+        final String targetPreset = presetName;
+
+        this.notifyMutate ("Mutating...", targetPreset);
+
+        final Thread worker = new Thread ( () -> this.runMutateScript (resultRef, scriptFile, deviceName, targetPreset, presetsRoot, amount), "Launchkey-SynthMutate");
+        worker.setDaemon (true);
+        worker.start ();
+
+        this.pollMutateWorker (seq, cursorDevice, resultRef, 50);
+    }
+
+
+    private static File resolveMutateScript ()
+    {
+        // Local dev override takes priority when present
+        if (MUTATE_SCRIPT.isFile ())
+            return MUTATE_SCRIPT;
+
+        try (final InputStream in = LaunchkeyMk3CaptureMidiCommand.class.getResourceAsStream ("/scripts/mutate_synth.py"))
+        {
+            if (in == null)
+                return null;
+            final byte [] bundled = in.readAllBytes ();
+            final File tempFile = new File (System.getProperty ("java.io.tmpdir"), "launchkey49_mutate_synth.py");
+            boolean needsWrite = !tempFile.isFile () || tempFile.length () != bundled.length;
+            if (!needsWrite)
+            {
+                final byte [] existing = Files.readAllBytes (tempFile.toPath ());
+                needsWrite = !Arrays.equals (existing, bundled);
+            }
+            if (needsWrite)
+                Files.write (tempFile.toPath (), bundled);
+            return tempFile;
+        }
+        catch (final IOException ex)
+        {
+            return null;
+        }
+    }
+
+
+    private void runMutateScript (final AtomicReference<String> resultRef, final File scriptFile, final String deviceName, final String presetName, final String presetsRoot, final String amount)
+    {
+        try
+        {
+            final ProcessBuilder pb = new ProcessBuilder (
+                "/usr/bin/python3",
+                scriptFile.getAbsolutePath (),
+                "--synth", deviceName,
+                "--preset", presetName,
+                "--presets-dir", presetsRoot,
+                "--amount", amount
+            );
+            pb.redirectErrorStream (true);
+            final Process proc = pb.start ();
+            final StringBuilder output = new StringBuilder ();
+            try (final BufferedReader reader = new BufferedReader (new InputStreamReader (proc.getInputStream (), StandardCharsets.UTF_8)))
+            {
+                String line;
+                while ((line = reader.readLine ()) != null)
+                    output.append (line).append ('\n');
+            }
+            final int exitCode = proc.waitFor ();
+
+            final String text = output.toString ().trim ();
+            if (exitCode == 0 && JSON_OK_PATTERN.matcher (text).find ())
+            {
+                final Matcher nm = JSON_NAME_PATTERN.matcher (text);
+                if (nm.find ())
+                {
+                    resultRef.set ("OK:" + nm.group (1));
+                    return;
+                }
+            }
+
+            final Matcher em = JSON_ERROR_PATTERN.matcher (text);
+            final String errMsg = em.find () ? em.group (1) : (text.isEmpty () ? "Failed" : text);
+            resultRef.set ("ERR:" + errMsg);
+        }
+        catch (final Exception ex)
+        {
+            final String msg = ex.getMessage () == null ? "Script error" : ex.getMessage ();
+            resultRef.set ("ERR:" + msg);
+        }
+    }
+
+
+    private void pollMutateWorker (final int seq, final ICursorDevice cursorDevice, final AtomicReference<String> resultRef, final int ticksLeft)
+    {
+        if (seq != mutateSeq)
+            return;
+
+        final String result = resultRef.get ();
+        if (result != null)
+        {
+            if (result.startsWith ("OK:"))
+            {
+                final String newPresetName = result.substring (3);
+                this.surface.scheduleTask ( () -> this.loadMutatedPresetViaBrowser (seq, cursorDevice, newPresetName), 850);
+            }
+            else
+            {
+                this.mutateMacrosFallback (cursorDevice, cursorDevice.getName () == null ? "" : cursorDevice.getName ().trim ());
+            }
+            return;
+        }
+
+        if (ticksLeft <= 0)
+        {
+            this.notifyMutate ("Mutate error:", "Timeout");
+            return;
+        }
+
+        this.surface.scheduleTask ( () -> this.pollMutateWorker (seq, cursorDevice, resultRef, ticksLeft - 1), 100);
+    }
+
+
+    private void mutateMacrosFallback (final ICursorDevice cursorDevice, final String deviceName)
+    {
+        final IParameterBank paramBank = cursorDevice.getParameterBank ();
+        final String [] unsafe = { "vol", "gain", "level", "out", "master", "pan", "tune", "pitch", "transpose", "semi", "oct", "bypass", "mute", "solo" };
+        final List<Integer> eligible = new ArrayList<> ();
+        for (int i = 0; i < paramBank.getPageSize (); i++)
+        {
+            final IParameter p = paramBank.getItem (i);
+            if (!p.doesExist ())
+                continue;
+            final String name = p.getName () == null ? "" : p.getName ().trim ().toLowerCase (Locale.ROOT);
+            if (name.isEmpty ())
+                continue;
+            boolean skip = false;
+            for (final String tok: unsafe)
+            {
+                if (name.contains (tok))
+                {
+                    skip = true;
+                    break;
+                }
+            }
+            if (!skip)
+                eligible.add (Integer.valueOf (i));
+        }
+
+        if (eligible.isEmpty ())
+        {
+            this.notifyMutate ("Mutate:", "No macros");
+            return;
+        }
+
+        final String amount = this.surface.getConfiguration ().getSynthMutateAmount ();
+        final double prob;
+        final double sigma;
+        if ("subtle".equals (amount))
+        {
+            prob = 0.50;
+            sigma = 0.08;
+        }
+        else if ("wild".equals (amount))
+        {
+            prob = 0.95;
+            sigma = 0.42;
+        }
+        else
+        {
+            prob = 0.70;
+            sigma = 0.17;
+        }
+
+        final Random rng = new Random ();
+        final List<Integer> chosen = new ArrayList<> ();
+        for (final Integer idx: eligible)
+        {
+            if (rng.nextDouble () < prob)
+                chosen.add (idx);
+        }
+        final int minCount = Math.min (2, eligible.size ());
+        while (chosen.size () < minCount)
+        {
+            final Integer pick = eligible.get (rng.nextInt (eligible.size ()));
+            if (!chosen.contains (pick))
+                chosen.add (pick);
+        }
+
+        final int maxVal = Math.max (1, this.model.getValueChanger ().getUpperBound () - 1);
+        int changed = 0;
+        for (final Integer idx: chosen)
+        {
+            final IParameter p = paramBank.getItem (idx.intValue ());
+            final double origNorm = p.getValue () / (double) maxVal;
+            double delta = rng.nextGaussian () * sigma;
+            if (Math.abs (delta) < 0.03)
+                delta = rng.nextBoolean () ? 0.05 : -0.05;
+            final double newNorm = Math.max (0.0, Math.min (1.0, origNorm + delta));
+            final int newInt = (int) Math.round (newNorm * maxVal);
+            if (newInt != p.getValue ())
+            {
+                p.setValue (newInt);
+                changed++;
+            }
+        }
+
+        final String label = deviceName == null || deviceName.isEmpty () ? "Device" : deviceName;
+        this.notifyMutate ("Macro Mutate:", changed > 0 ? label : "No change");
+    }
+
+
+    private void loadMutatedPresetViaBrowser (final int seq, final ICursorDevice cursorDevice, final String newPresetName)
+    {
+        if (seq != mutateSeq)
+            return;
+
+        final IBrowser browser = this.model.getBrowser ();
+        BrowserView.setSuppressAutoInit (true);
+        browser.replace (cursorDevice);
+
+        this.surface.scheduleTask ( () -> {
+            if (seq != mutateSeq)
+            {
+                BrowserView.setSuppressAutoInit (false);
+                return;
+            }
+            final IApplication app = this.model.getApplication ();
+            app.invokeAction ("focus_browser_search_field");
+            app.invokeAction ("Select All");
+            app.invokeAction ("Delete character to left of cursor");
+            app.invokeAction ("select_quick_source9");
+
+            this.surface.scheduleTask ( () -> {
+                if (seq != mutateSeq)
+                {
+                    BrowserView.setSuppressAutoInit (false);
+                    return;
+                }
+                this.typeTextChunkAsync (seq, newPresetName, 0, () -> this.surface.scheduleTask ( () -> this.waitForMutatedPresetAndCommit (seq, browser, app, newPresetName, 6), 350));
+            }, 120);
+        }, 350);
+    }
+
+
+    private void typeTextChunkAsync (final int seq, final String text, final int offset, final Runnable onDone)
+    {
+        if (seq != mutateSeq)
+        {
+            BrowserView.setSuppressAutoInit (false);
+            return;
+        }
+        final int maxChunk = 16;
+        if (offset >= text.length ())
+        {
+            this.surface.scheduleTask (onDone, 40);
+            return;
+        }
+        final int end = Math.min (offset + maxChunk, text.length ());
+        LaunchkeyMk3ArrowCommand.sendMacUnicodeText (text.substring (offset, end));
+        this.surface.scheduleTask ( () -> this.typeTextChunkAsync (seq, text, end, onDone), 25);
+    }
+
+
+    private void waitForMutatedPresetAndCommit (final int seq, final IBrowser browser, final IApplication app, final String newPresetName, final int attemptsLeft)
+    {
+        if (seq != mutateSeq)
+        {
+            BrowserView.setSuppressAutoInit (false);
+            return;
+        }
+        app.invokeAction ("focus_file_list");
+
+        this.surface.scheduleTask ( () -> {
+            if (seq != mutateSeq)
+            {
+                BrowserView.setSuppressAutoInit (false);
+                return;
+            }
+            final String selected = normalizePresetStem (browser.getSelectedResult ());
+            if (selected.equalsIgnoreCase (newPresetName))
+            {
+                try
+                {
+                    browser.stopBrowsing (true);
+                }
+                finally
+                {
+                    BrowserView.setSuppressAutoInit (false);
+                }
+                this.notifyMutate ("Mutated:", newPresetName);
+            }
+            else if (attemptsLeft > 0)
+            {
+                this.surface.scheduleTask ( () -> this.waitForMutatedPresetAndCommit (seq, browser, app, newPresetName, attemptsLeft - 1), 400);
+            }
+            else
+            {
+                try
+                {
+                    browser.stopBrowsing (false);
+                }
+                finally
+                {
+                    BrowserView.setSuppressAutoInit (false);
+                }
+                this.notifyMutate ("Mutate failed:", "Not indexed");
+            }
+        }, 200);
+    }
+
+
+    private static String normalizePresetStem (final String value)
+    {
+        if (value == null)
+            return "";
+        final String trimmed = value.trim ();
+        if (trimmed.toLowerCase (Locale.ROOT).endsWith (".bwpreset"))
+            return trimmed.substring (0, trimmed.length () - 9);
+        return trimmed;
+    }
+
+
+    private void notifyMutate (final String line1, final String line2)
+    {
+        this.surface.getDisplay ().notify (StringUtils.pad (StringUtils.shortenAndFixASCII (line1, 16), 16) + StringUtils.shortenAndFixASCII (line2, 16));
     }
 }
