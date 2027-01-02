@@ -504,6 +504,12 @@ public class LaunchkeyMk3CaptureMidiCommand extends NewCommand<LaunchkeyMk3Contr
         final String deviceName = cursorDevice.getName () == null ? "" : cursorDevice.getName ().trim ();
         final String devLower = deviceName.toLowerCase (Locale.ROOT);
         final boolean isDeepSynth = devLower.contains ("zebra3") || devLower.contains ("zebra 3")
+            || devLower.contains ("zebralette3") || devLower.contains ("zebralette 3")
+            || devLower.contains ("zebrahz") || devLower.contains ("zebra hz")
+            || devLower.contains ("diva")
+            || devLower.contains ("hive")
+            || devLower.contains ("repro-1") || devLower.contains ("repro 1") || devLower.contains ("repro1")
+            || devLower.contains ("repro-5") || devLower.contains ("repro 5") || devLower.contains ("repro5")
             || devLower.contains ("noisy2") || devLower.contains ("noisy 2")
             || devLower.contains ("phaseplant") || devLower.contains ("phase plant")
             || devLower.contains ("ctrl-e") || devLower.contains ("ctrle");

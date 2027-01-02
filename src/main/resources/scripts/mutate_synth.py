@@ -37,6 +37,20 @@ JUCE_IDX = {c: i for i, c in enumerate(JUCE_ALPH)}
 
 LOCAL_ZEBRA3_ROOT = "/Library/Audio/Presets/u-he/Zebra3"
 USER_ZEBRA3_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Zebra3")
+LOCAL_ZEBRALETTE3_ROOT = "/Library/Audio/Presets/u-he/Zebralette3"
+USER_ZEBRALETTE3_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Zebralette3")
+LOCAL_ZEBRAHZ_ROOT = "/Library/Audio/Presets/u-he/ZebraHZ"
+USER_ZEBRAHZ_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/ZebraHZ")
+LOCAL_ZEBRA2_ROOT = "/Library/Audio/Presets/u-he/Zebra2"
+USER_ZEBRA2_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Zebra2")
+LOCAL_DIVA_ROOT = "/Library/Audio/Presets/u-he/Diva"
+USER_DIVA_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Diva")
+LOCAL_HIVE_ROOT = "/Library/Audio/Presets/u-he/Hive"
+USER_HIVE_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Hive")
+LOCAL_REPRO1_ROOT = "/Library/Audio/Presets/u-he/Repro-1"
+USER_REPRO1_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Repro-1")
+LOCAL_REPRO5_ROOT = "/Library/Audio/Presets/u-he/Repro-5"
+USER_REPRO5_ROOT = os.path.expanduser("~/Library/Audio/Presets/u-he/Repro-5")
 
 AMOUNT_CONFIG = {
     "subtle": (0.35, 0.10),
@@ -230,7 +244,7 @@ def extract_uuid_and_name_from_header(body_part: bytes) -> tuple[bytes | None, b
     return found_uuid, None
 
 
-def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -> tuple[float, float, float | None] | None:
+def param_rule(module: str, key: str, orig_val: float, amount: str = "medium", synth: str = "") -> tuple[float, float, float | None] | None:
     """Return (min_val, max_val, warm_pull_target_or_None) for safe continuous params."""
     kl = key.lower()
     ml = module.lower()
@@ -240,16 +254,29 @@ def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -
         return None
 
     # Filters
-    if ml.startswith("filter") or ml.startswith("vcf"):
-        if kl in ("cut", "cutoff"):
+    if ml.startswith(("filter", "vcf", "d-vcf", "d-hpf", "hpf", "xmf")):
+        if kl.endswith("no") or kl in ("moddw", "vmod", "gmod", "envpol"):
+            return None
+        if kl in ("cut", "cutoff", "freq"):
+            if synth == "diva" and kl == "freq":
+                return (30.0, 140.0, None) if is_wild else (40.0, 118.0, 68.0)
+            if synth == "hive" and kl == "cutoff":
+                return (30.0, 140.0, None) if is_wild else (40.0, 118.0, 68.0)
+            if ml.startswith(("d-vcf", "d-hpf", "xmf")) or (ml.startswith("vcf") and orig_val > 75.0):
+                return (18.0, 140.0, None) if is_wild else (35.0, 115.0, 62.0)
             return (18.0, 95.0, None) if is_wild else (35.0, 68.0, 52.0)
-        if kl in ("res", "resonance"):
+        if synth == "hive" and kl == "damp":
+            return (10.0, 85.0, None)
+        if kl in ("res", "reso", "resonance"):
             return (0.0, 32.0, None) if is_wild else (0.0, 10.0, None)
-        if kl in ("drv", "drive"):
+        if kl in ("drv", "drive", "oload", "fback", "shpmix"):
             return (0.0, 38.0, None) if is_wild else (0.0, 14.0, None)
-        if any(t in kl for t in ("env", "keyf", "mod", "fmod", "amt")):
+        if kl == "bias":
+            return (-80.0, 80.0, None) if is_wild else (-40.0, 40.0, None)
+        if kl in ("fm1", "fm2", "foff", "fmdpt", "fm2dpt", "resdpt", "fbdpt", "ffmdpt") or any(t in kl for t in ("env", "keyf", "mod", "fmod", "amt")):
             span = 45.0 if is_wild else 18.0
-            return (max(-100.0, orig_val - span), min(100.0, orig_val + span), None)
+            lo = 0.0 if synth in ("repro1", "repro5") else -100.0
+            return (max(lo, orig_val - span), min(100.0, orig_val + span), None)
         return None
 
     # Physical modeling: Modal (keep harmonic/warm controls only)
@@ -285,10 +312,13 @@ def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -
 
     # Comb (keep warm, musical controls only)
     if ml.startswith("comb"):
+        if kl == "fb" and orig_val < 0.0:
+            return (-92.0, -10.0, None) if is_wild else (-82.0, -25.0, None)
         comb_rules = (
             {
                 "damp": (10.0, 95.0, None),
                 "tone": (10.0, 95.0, None),
+                "tne": (10.0, 95.0, None),
                 "fb": (10.0, 92.0, None),
                 "diffuse": (0.0, 90.0, None),
             }
@@ -296,6 +326,7 @@ def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -
             else {
                 "damp": (25.0, 90.0, None),
                 "tone": (20.0, 85.0, None),
+                "tne": (20.0, 85.0, None),
                 "fb": (25.0, 82.0, None),
                 "diffuse": (0.0, 55.0, None),
             }
@@ -304,13 +335,48 @@ def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -
 
     # Oscillators / FMO
     if ml.startswith("osc") or ml.startswith("fmo"):
+        if kl in ("wave", "wave1", "wave2", "wave3", "subwave"):
+            return None
+        if kl == "wnum":
+            return (1.0, 16.0, None)
+        if kl in ("sfx1", "sfx2"):
+            span = 65.0 if is_wild else 30.0
+            return (max(-100.0, orig_val - span), min(100.0, orig_val + span), None)
+        if kl in ("shape1", "shape2", "shape3"):
+            return (1.0, 9.0, None)
+        if kl == "pw":
+            return (5.0, 90.0, None)
+        if kl in ("pwmdpt", "sh1dpt"):
+            return (-50.0, 50.0, None)
+        if kl == "oscmix":
+            return (0.0, 100.0, None)
+        if ml.startswith("osc") and synth == "diva" and kl == "fm":
+            return (0.0, 85.0, None) if is_wild else (0.0, 45.0, None)
+        if kl == "drift":
+            return (0.0, 85.0, None) if is_wild else (0.0, 45.0, None)
+        if kl == "noise":
+            return (0.0, 70.0, None) if is_wild else (0.0, 35.0, None)
+        if kl in ("dgtlsp2", "dgtlsp3", "dgtlsp4"):
+            return (0.0, 100.0, None)
+        if ml.startswith("fmo") and kl == "fm":
+            return (0.0, 100.0, None) if is_wild else (0.0, 65.0, None)
+        if "fx" in ml:
+            if kl == "value" or kl == "center":
+                return (0.0, 100.0, None)
+            if kl == "depth":
+                return (-60.0, 60.0, None) if is_wild else (-35.0, 35.0, None)
         if kl == "pos":
             return (0.0, 100.0, None)
         if "width" in kl:
             return (20.0, 100.0, None) if is_wild else (50.0, 90.0, None)
-        if "detune" in kl:
+        if kl in ("wtapos", "wt2dp"):
+            return (0.0, 100.0, None)
+        if kl == "vibrato":
+            return (0.0, 40.0, None) if is_wild else (0.0, 20.0, None)
+        if "detune" in kl or kl == "dtun":
             span = 18.0 if is_wild else 8.0
-            return (max(-100.0, orig_val - span), min(100.0, orig_val + span), None)
+            lo = 0.0 if synth == "hive" else -100.0
+            return (max(lo, orig_val - span), min(100.0, orig_val + span), None)
         if any(t in kl for t in (
             "morph", "wave", "warp", "symm", "bright", "damp", "tone", "tilt", "spread",
         )):
@@ -320,57 +386,217 @@ def param_rule(module: str, key: str, orig_val: float, amount: str = "medium") -
         return None
 
     # Envelopes
-    if ml.startswith("env"):
-        if kl == "attack":
+    if ml.startswith(("env", "ampenv", "modenv", "aenv", "fenv")):
+        if kl in ("attack", "atk"):
             if is_wild:
                 return (0.0, 95.0, None)
             return (2.0, 85.0, None) if orig_val >= 2.0 else (0.0, 40.0, None)
-        if kl == "decay":
+        if kl in ("decay", "dec"):
             return (10.0, 100.0, None) if is_wild else (25.0, 95.0, None)
-        if kl == "sustain":
+        if kl in ("sustain", "sus"):
             return (0.0, 100.0, None) if is_wild else (0.0, 85.0, None)
-        if kl == "release":
+        if kl in ("release", "rel"):
             return (15.0, 98.0, None) if is_wild else (35.0, 92.0, None)
         return None
 
     # Modulation
-    if ml.startswith("lfo") or ml.startswith("mseg") or ml.startswith("mod"):
+    if ml.startswith(("lfo", "vlfo", "mseg", "mod")):
         if ml.startswith("modfx"):
-            if kl == "drywet":
+            if kl in ("drywet", "mix"):
                 return (0.0, 65.0, None) if is_wild else (12.0, 40.0, None)
-            if kl == "depth":
+            if kl in ("depth", "dpth"):
                 return (5.0, 95.0, None) if is_wild else (10.0, 65.0, None)
-            if kl in ("rate", "speed"):
+            if kl in ("rate", "speed", "sped"):
                 return (5.0, 85.0, None) if is_wild else (5.0, 55.0, None)
+            if kl == "cent":
+                return (15.0, 85.0, None)
             return None
-        if kl in ("rate", "depth", "amp", "delay", "smooth", "fade"):
+        if synth in ("diva", "hive") and ml.startswith(("lfo", "vlfo")) and kl == "rate":
+            return (-5.0, 5.0, None)
+        if synth in ("repro1", "repro5") and ml == "lfo" and kl == "freq":
+            return (0.0, 100.0, None)
+        if synth in ("repro1", "repro5") and ml == "mod" and kl in ("envamt", "lfoamt", "oscbamt"):
+            span = 55.0 if is_wild else 25.0
+            return (max(0.0, orig_val - span), min(100.0, orig_val + span), None)
+        if kl in ("rate", "depth", "amp", "delay", "smooth", "fade", "dmd1", "dly"):
             return (0.0, 100.0, None)
         return None
 
-    # Effects
-    if ml.startswith("rev"):
+    # Repro VMod / VDetune / MIX
+    if ml == "vmod":
+        if kl in ("envamt", "oscbamt"):
+            span = 55.0 if is_wild else 25.0
+            return (max(0.0, orig_val - span), min(100.0, orig_val + span), None)
+        return None
+
+    if ml == "vdetune":
+        if kl == "amount":
+            return (0.0, 65.0, None) if is_wild else (0.0, 35.0, None)
+        return None
+
+    if ml == "mix" and synth in ("repro1", "repro5"):
+        if kl in ("osca", "oscb") and orig_val > 0.0:
+            span = 50.0 if is_wild else 25.0
+            return (max(0.0, orig_val - span), min(100.0, orig_val + span), None)
+        if kl == "noise":
+            return (0.0, 70.0, None) if is_wild else (0.0, 35.0, None)
+        return None
+
+    # Repro Effects
+    if ml == "drench":
         if kl == "decay":
+            return (10.0, 95.0, None) if is_wild else (20.0, 85.0, None)
+        if kl == "mix":
+            return (5.0, 75.0, None) if is_wild else (10.0, 45.0, None)
+        if kl == "tone":
+            return (-70.0, 70.0, None) if is_wild else (-35.0, 35.0, None)
+        return None
+
+    if ml == "lyrebrd":
+        if kl == "mix":
+            return (0.0, 75.0, None) if is_wild else (10.0, 45.0, None)
+        if kl == "regen":
+            return (5.0, 85.0, None) if is_wild else (15.0, 60.0, None)
+        return None
+
+    if ml == "jaws":
+        if kl == "folds":
+            return (0.0, 70.0, None) if is_wild else (0.0, 35.0, None)
+        if kl == "bias":
+            return (-70.0, 70.0, None) if is_wild else (-30.0, 30.0, None)
+        return None
+
+    if ml == "resq":
+        if kl in ("bassg", "midg", "highg"):
+            return (-12.0, 12.0, None) if is_wild else (-6.0, 6.0, None)
+        if kl in ("bassf", "midf", "highf"):
+            return (15.0, 85.0, None)
+        return None
+
+    if ml == "sonicon":
+        if kl == "trans":
+            return (-10.0, 10.0, None) if is_wild else (-5.0, 5.0, None)
+        if kl == "width":
+            return (25.0, 100.0, None)
+        return None
+
+    if ml == "velvet":
+        if kl == "hbump":
+            return (0.0, 100.0, None) if is_wild else (0.0, 70.0, None)
+        if kl == "wowfltr":
+            return (0.0, 65.0, None) if is_wild else (0.0, 30.0, None)
+        if kl == "cm_mix":
+            return (0.0, 100.0, None) if is_wild else (0.0, 60.0, None)
+        return None
+
+    # Diva / Hive Effects
+    if ml.startswith(("chrs", "chorus")):
+        if kl == "depth":
+            return (5.0, 95.0, None) if is_wild else (10.0, 65.0, None)
+        if kl == "rate":
+            return (5.0, 85.0, None) if is_wild else (5.0, 55.0, None)
+        if kl == "wet":
+            return (0.0, 80.0, None) if is_wild else (10.0, 55.0, None)
+        return None
+
+    if ml.startswith("phase"):
+        if kl == "rate":
+            return (5.0, 85.0, None) if is_wild else (5.0, 60.0, None)
+        if kl == "fb":
+            return (0.0, 85.0, None) if is_wild else (0.0, 55.0, None)
+        if kl == "wet":
+            return (0.0, 80.0, None) if is_wild else (10.0, 55.0, None)
+        if kl == "center":
+            return (20.0, 80.0, None)
+        if kl == "stereo":
+            return (-50.0, 50.0, None)
+        return None
+
+    if ml.startswith("plate"):
+        if kl == "damp":
+            return (20.0, 85.0, None)
+        if kl == "decay":
+            return (10.0, 90.0, None) if is_wild else (15.0, 75.0, None)
+        if kl == "diff":
+            return (25.0, 95.0, None)
+        if kl == "size":
+            return (20.0, 180.0, None)
+        if kl == "wet":
+            return (5.0, 65.0, None) if is_wild else (8.0, 42.0, None)
+        return None
+
+    if ml.startswith("rtary"):
+        if kl == "drive":
+            return (0.0, 80.0, None) if is_wild else (0.0, 40.0, None)
+        if kl == "fast":
+            return (15.0, 85.0, None)
+        if kl == "slow":
+            return (5.0, 40.0, None)
+        if kl == "mix":
+            return (10.0, 90.0, None) if is_wild else (15.0, 65.0, None)
+        return None
+
+    # Effects
+    if ml.startswith(("rev", "nurev")):
+        if kl in ("decay", "fb"):
             return (25.0, 95.0, None) if is_wild else (50.0, 85.0, None)
-        if kl == "drywet":
+        if kl in ("drywet", "wet", "mix"):
             return (10.0, 65.0, None) if is_wild else (20.0, 42.0, None)
         if kl == "diffusn":
             return (30.0, 90.0, None)
-        if kl == "damping":
+        if kl in ("damping", "damp"):
             return (25.0, 85.0, None)
         if kl == "size":
-            return (25.0, 85.0, None)
+            return (20.0, 180.0, None) if (ml.startswith("nurev") or synth == "hive") else (25.0, 85.0, None)
+        if kl == "width":
+            return (20.0, 100.0, None)
         if kl == "tone":
             return (-60.0, 60.0, None) if is_wild else (-25.0, 25.0, None)
         return None
 
     if ml.startswith("delay"):
-        if kl == "drywet":
+        if kl in ("drywet", "mix"):
             return (0.0, 52.0, None) if is_wild else (10.0, 34.0, None)
-        if "feedback" in kl or kl == "fb":
+        if "feedback" in kl or kl in ("fb", "feedb", "feedbck"):
             return (10.0, 72.0, None) if is_wild else (15.0, 48.0, None)
+        if kl == "diffuse":
+            return (0.0, 100.0, None)
+        if kl == "width":
+            return (20.0, 100.0, None)
+        if kl == "wow":
+            return (0.0, 70.0, None)
+        if kl == "lp":
+            return (20.0, 95.0, None)
+        if kl == "hp":
+            return (0.0, 55.0, None)
+        return None
+
+    if ml.startswith(("distort", "dist")):
+        if kl == "amount":
+            return (0.0, 75.0, None) if is_wild else (0.0, 40.0, None)
+        if kl == "tone":
+            return (15.0, 85.0, None)
+        if kl == "mix":
+            return (0.0, 85.0, None) if is_wild else (0.0, 50.0, None)
+        return None
+
+    if ml.startswith("shape"):
+        if kl == "depth":
+            return (0.0, 85.0, None) if is_wild else (0.0, 45.0, None)
+        if kl == "edge":
+            return (20.0, 90.0, None)
+        return None
+
+    if ml.startswith("fold"):
+        if kl == "folds":
+            return (0.0, 85.0, None) if is_wild else (0.0, 40.0, None)
+        if kl == "bias":
+            return (-70.0, 70.0, None) if is_wild else (-30.0, 30.0, None)
         return None
 
     if ml.startswith("eq"):
+        if kl in ("bassg", "midg", "highg"):
+            return (-12.0, 12.0, None) if is_wild else (-6.0, 6.0, None)
         if any(t in kl for t in ("low", "mid", "high", "tilt")):
             return (-12.0, 12.0, None) if orig_val < 0.0 else (0.0, 100.0, None)
         return None
@@ -385,7 +611,7 @@ def format_like(orig_str: str, new_val: float) -> str:
     return f"{int(round(new_val))}"
 
 
-def mutate_h2p(h2p_raw: bytes, amount: str) -> tuple[bytes, int, str]:
+def mutate_h2p(h2p_raw: bytes, amount: str, synth: str = "") -> tuple[bytes, int, str]:
     """Mutate Zebra 3 .h2p bytes preserving the binary tail byte-for-byte."""
     bin_idx = h2p_raw.find(BIN_MARKER)
     if bin_idx != -1:
@@ -420,7 +646,7 @@ def mutate_h2p(h2p_raw: bytes, amount: str) -> tuple[bytes, int, str]:
             orig_val = float(val_str)
         except ValueError:
             continue
-        rule = param_rule(cur_mod, key, orig_val, amount)
+        rule = param_rule(cur_mod, key, orig_val, amount, synth=synth)
         if rule is not None:
             candidates.append((i, m.group(1) + key + m.group(3), val_str, m.group(5), orig_val, rule))
 
@@ -1200,6 +1426,470 @@ def mutate_native_phaseplant(presets_dir: str, preset_name: str, amount: str) ->
     )
 
 
+def mutate_native_zebralette3(presets_dir: str, preset_name: str, amount: str) -> None:
+    """Mutate a native Zebralette 3 CLAP .bwpreset."""
+    zl3_root = os.path.join(presets_dir, "Zebralette3")
+    matched_bw = find_bwpreset([zl3_root], preset_name)
+
+    h2p_raw = None
+    bw_header = None
+    orig_state_uuid: bytes | None = None
+    source_stem = ""
+
+    if matched_bw:
+        with open(matched_bw, "rb") as f:
+            raw = f.read()
+        zip_idx = raw.find(b"PK\x03\x04")
+        if zip_idx != -1:
+            bw_header = raw[:zip_idx]
+            source_stem = os.path.basename(matched_bw)[:-9]
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw[zip_idx:])) as zf:
+                    state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+                    if state_entries:
+                        orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+                        payload = zf.read(state_entries[0])
+                        am_idx = payload.find(b"#AM=Zebralette3")
+                        if am_idx != -1:
+                            meta_idx = payload.find(b"/*@Meta")
+                            start = meta_idx if (meta_idx != -1 and meta_idx < am_idx) else am_idx
+                            h2p_raw = payload[start:].rstrip(b"\x00")
+            except zipfile.BadZipFile:
+                pass
+
+    if h2p_raw is None:
+        matched_h2p = find_h2p_file([USER_ZEBRALETTE3_ROOT, LOCAL_ZEBRALETTE3_ROOT], preset_name)
+        if matched_h2p:
+            with open(matched_h2p, "rb") as f:
+                h2p_raw = f.read()
+
+    if h2p_raw is None:
+        fail(f"Zebralette3 preset not found: {preset_name}")
+
+    if bw_header is None or orig_state_uuid is None:
+        # Borrow the first available Zebralette 3 .bwpreset as template header
+        tmpl_bw = None
+        if os.path.isdir(zl3_root):
+            for dp, _dirs, fns in os.walk(zl3_root):
+                for fn in sorted(fns):
+                    if fn.lower().endswith(".bwpreset"):
+                        tmpl_bw = os.path.join(dp, fn)
+                        break
+                if tmpl_bw:
+                    break
+        if not tmpl_bw:
+            fail("No Zebralette3 template .bwpreset")
+        with open(tmpl_bw, "rb") as f:
+            traw = f.read()
+        zidx = traw.find(b"PK\x03\x04")
+        if zidx == -1:
+            fail("Invalid Zebralette3 template")
+        bw_header = traw[:zidx]
+        source_stem = os.path.basename(tmpl_bw)[:-9]
+        with zipfile.ZipFile(io.BytesIO(traw[zidx:])) as zf:
+            state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+            if not state_entries:
+                fail("No .clap-preset in template")
+            orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+
+    mutated_h2p, changed_count, _mutated_text = mutate_h2p(h2p_raw, amount)
+    if changed_count == 0:
+        fail("No mutable params")
+
+    base_name = sanitize_filename(MUTATED_SUFFIX_RE.sub("", preset_name).strip()) or "Preset"
+    out_dir = os.path.join(zl3_root, "_Mutated")
+    os.makedirs(out_dir, exist_ok=True)
+    new_stem = next_mutated_stem(out_dir, base_name)
+
+    h2p_norm = mutated_h2p.replace(b"\r\n", b"\n")
+    if not h2p_norm.endswith(b"\n"):
+        h2p_norm += b"\n"
+    clap_state = (
+        b"clap\x00\x00\x00\x14com.u-he.Zebralette3#pgm="
+        + f"{new_stem}.h2p\n".encode("utf-8")
+        + h2p_norm
+        + b"\x00\x00"
+    )
+
+    write_mutated_bwpreset_from_source(
+        bw_header, orig_state_uuid, ".clap-preset", source_stem, new_stem,
+        out_dir, clap_state, amount, preset_name, changed_count, ["zebralette3"],
+    )
+
+
+def mutate_native_zebrahz(presets_dir: str, preset_name: str, amount: str) -> None:
+    """Mutate a native ZebraHZ CLAP .bwpreset."""
+    zhz_root = os.path.join(presets_dir, "ZebraHZ")
+    matched_bw = find_bwpreset([zhz_root], preset_name)
+
+    h2p_raw = None
+    bw_header = None
+    orig_state_uuid: bytes | None = None
+    source_stem = ""
+
+    if matched_bw:
+        with open(matched_bw, "rb") as f:
+            raw = f.read()
+        zip_idx = raw.find(b"PK\x03\x04")
+        if zip_idx != -1:
+            bw_header = raw[:zip_idx]
+            source_stem = os.path.basename(matched_bw)[:-9]
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw[zip_idx:])) as zf:
+                    state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+                    if state_entries:
+                        orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+                        payload = zf.read(state_entries[0])
+                        am_m = re.search(rb"#AM=Zebra(?:HZ|2)\b", payload)
+                        if am_m:
+                            am_idx = am_m.start()
+                            meta_m = re.search(rb"/\*@meta", payload, re.IGNORECASE)
+                            start = meta_m.start() if (meta_m and meta_m.start() < am_idx) else am_idx
+                            h2p_raw = payload[start:].rstrip(b"\x00")
+            except zipfile.BadZipFile:
+                pass
+
+    if h2p_raw is None:
+        matched_h2p = find_h2p_file([USER_ZEBRAHZ_ROOT, LOCAL_ZEBRAHZ_ROOT, USER_ZEBRA2_ROOT, LOCAL_ZEBRA2_ROOT], preset_name)
+        if matched_h2p:
+            with open(matched_h2p, "rb") as f:
+                h2p_raw = f.read()
+
+    if h2p_raw is None:
+        fail(f"ZebraHZ preset not found: {preset_name}")
+
+    if bw_header is None or orig_state_uuid is None:
+        tmpl_bw = None
+        if os.path.isdir(zhz_root):
+            for dp, _dirs, fns in os.walk(zhz_root):
+                for fn in sorted(fns):
+                    if fn.lower().endswith(".bwpreset"):
+                        tmpl_bw = os.path.join(dp, fn)
+                        break
+                if tmpl_bw:
+                    break
+        if not tmpl_bw:
+            fail("No ZebraHZ template .bwpreset")
+        with open(tmpl_bw, "rb") as f:
+            traw = f.read()
+        zidx = traw.find(b"PK\x03\x04")
+        if zidx == -1:
+            fail("Invalid ZebraHZ template")
+        bw_header = traw[:zidx]
+        source_stem = os.path.basename(tmpl_bw)[:-9]
+        with zipfile.ZipFile(io.BytesIO(traw[zidx:])) as zf:
+            state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+            if not state_entries:
+                fail("No .clap-preset in template")
+            orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+
+    mutated_h2p, changed_count, _mutated_text = mutate_h2p(h2p_raw, amount)
+    if changed_count == 0:
+        fail("No mutable params")
+
+    base_name = sanitize_filename(MUTATED_SUFFIX_RE.sub("", preset_name).strip()) or "Preset"
+    out_dir = os.path.join(zhz_root, "_Mutated")
+    os.makedirs(out_dir, exist_ok=True)
+    new_stem = next_mutated_stem(out_dir, base_name)
+
+    h2p_norm = mutated_h2p.replace(b"\r\n", b"\n")
+    if not h2p_norm.endswith(b"\n"):
+        h2p_norm += b"\n"
+    clap_state = (
+        b"clap\x00\x00\x00\x10com.u-he.ZebraHZ#pgm="
+        + f"{new_stem}.h2p\n".encode("utf-8")
+        + h2p_norm
+        + b"\x00\x00"
+    )
+
+    write_mutated_bwpreset_from_source(
+        bw_header, orig_state_uuid, ".clap-preset", source_stem, new_stem,
+        out_dir, clap_state, amount, preset_name, changed_count, ["zebrahz"],
+    )
+
+
+def mutate_native_diva(presets_dir: str, preset_name: str, amount: str) -> None:
+    """Mutate a native Diva CLAP .bwpreset."""
+    diva_root = os.path.join(presets_dir, "Diva")
+    matched_bw = find_bwpreset([diva_root], preset_name)
+
+    h2p_raw = None
+    bw_header = None
+    orig_state_uuid: bytes | None = None
+    source_stem = ""
+
+    if matched_bw:
+        with open(matched_bw, "rb") as f:
+            raw = f.read()
+        zip_idx = raw.find(b"PK\x03\x04")
+        if zip_idx != -1:
+            bw_header = raw[:zip_idx]
+            source_stem = os.path.basename(matched_bw)[:-9]
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw[zip_idx:])) as zf:
+                    state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+                    if state_entries:
+                        orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+                        payload = zf.read(state_entries[0])
+                        am_m = re.search(rb"#AM=Diva\b", payload)
+                        if am_m:
+                            am_idx = am_m.start()
+                            meta_m = re.search(rb"/\*@meta", payload, re.IGNORECASE)
+                            start = meta_m.start() if (meta_m and meta_m.start() < am_idx) else am_idx
+                            h2p_raw = payload[start:].rstrip(b"\x00")
+            except zipfile.BadZipFile:
+                pass
+
+    if h2p_raw is None:
+        matched_h2p = find_h2p_file([USER_DIVA_ROOT, LOCAL_DIVA_ROOT], preset_name)
+        if matched_h2p:
+            with open(matched_h2p, "rb") as f:
+                h2p_raw = f.read()
+
+    if h2p_raw is None:
+        fail(f"Diva preset not found: {preset_name}")
+
+    if bw_header is None or orig_state_uuid is None:
+        tmpl_bw = None
+        if os.path.isdir(diva_root):
+            for dp, _dirs, fns in os.walk(diva_root):
+                for fn in sorted(fns):
+                    if fn.lower().endswith(".bwpreset"):
+                        tmpl_bw = os.path.join(dp, fn)
+                        break
+                if tmpl_bw:
+                    break
+        if not tmpl_bw:
+            fail("No Diva template .bwpreset")
+        with open(tmpl_bw, "rb") as f:
+            traw = f.read()
+        zidx = traw.find(b"PK\x03\x04")
+        if zidx == -1:
+            fail("Invalid Diva template")
+        bw_header = traw[:zidx]
+        source_stem = os.path.basename(tmpl_bw)[:-9]
+        with zipfile.ZipFile(io.BytesIO(traw[zidx:])) as zf:
+            state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+            if not state_entries:
+                fail("No .clap-preset in template")
+            orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+
+    mutated_h2p, changed_count, _mutated_text = mutate_h2p(h2p_raw, amount, synth="diva")
+    if changed_count == 0:
+        fail("No mutable params")
+
+    base_name = sanitize_filename(MUTATED_SUFFIX_RE.sub("", preset_name).strip()) or "Preset"
+    out_dir = os.path.join(diva_root, "_Mutated")
+    os.makedirs(out_dir, exist_ok=True)
+    new_stem = next_mutated_stem(out_dir, base_name)
+
+    h2p_norm = mutated_h2p.replace(b"\r\n", b"\n")
+    if not h2p_norm.endswith(b"\n"):
+        h2p_norm += b"\n"
+    clap_state = (
+        b"clap\x00\x00\x00\rcom.u-he.Diva#pgm="
+        + f"{new_stem}.h2p\n".encode("utf-8")
+        + h2p_norm
+        + b"\x00\x00"
+    )
+
+    write_mutated_bwpreset_from_source(
+        bw_header, orig_state_uuid, ".clap-preset", source_stem, new_stem,
+        out_dir, clap_state, amount, preset_name, changed_count, ["diva"],
+    )
+
+
+def mutate_native_hive(presets_dir: str, preset_name: str, amount: str) -> None:
+    """Mutate a native Hive CLAP .bwpreset."""
+    hive_root = os.path.join(presets_dir, "Hive")
+    matched_bw = find_bwpreset([hive_root], preset_name)
+
+    h2p_raw = None
+    bw_header = None
+    orig_state_uuid: bytes | None = None
+    source_stem = ""
+
+    if matched_bw:
+        with open(matched_bw, "rb") as f:
+            raw = f.read()
+        zip_idx = raw.find(b"PK\x03\x04")
+        if zip_idx != -1:
+            bw_header = raw[:zip_idx]
+            source_stem = os.path.basename(matched_bw)[:-9]
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw[zip_idx:])) as zf:
+                    state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+                    if state_entries:
+                        orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+                        payload = zf.read(state_entries[0])
+                        am_m = re.search(rb"#AM=Hive\b", payload)
+                        if am_m:
+                            am_idx = am_m.start()
+                            meta_m = re.search(rb"/\*@meta", payload, re.IGNORECASE)
+                            start = meta_m.start() if (meta_m and meta_m.start() < am_idx) else am_idx
+                            h2p_raw = payload[start:].rstrip(b"\x00")
+            except zipfile.BadZipFile:
+                pass
+
+    if h2p_raw is None:
+        matched_h2p = find_h2p_file([USER_HIVE_ROOT, LOCAL_HIVE_ROOT], preset_name)
+        if matched_h2p:
+            with open(matched_h2p, "rb") as f:
+                h2p_raw = f.read()
+
+    if h2p_raw is None:
+        fail(f"Hive preset not found: {preset_name}")
+
+    if bw_header is None or orig_state_uuid is None:
+        tmpl_bw = None
+        if os.path.isdir(hive_root):
+            for dp, _dirs, fns in os.walk(hive_root):
+                for fn in sorted(fns):
+                    if fn.lower().endswith(".bwpreset"):
+                        tmpl_bw = os.path.join(dp, fn)
+                        break
+                if tmpl_bw:
+                    break
+        if not tmpl_bw:
+            fail("No Hive template .bwpreset")
+        with open(tmpl_bw, "rb") as f:
+            traw = f.read()
+        zidx = traw.find(b"PK\x03\x04")
+        if zidx == -1:
+            fail("Invalid Hive template")
+        bw_header = traw[:zidx]
+        source_stem = os.path.basename(tmpl_bw)[:-9]
+        with zipfile.ZipFile(io.BytesIO(traw[zidx:])) as zf:
+            state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+            if not state_entries:
+                fail("No .clap-preset in template")
+            orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+
+    mutated_h2p, changed_count, _mutated_text = mutate_h2p(h2p_raw, amount, synth="hive")
+    if changed_count == 0:
+        fail("No mutable params")
+
+    base_name = sanitize_filename(MUTATED_SUFFIX_RE.sub("", preset_name).strip()) or "Preset"
+    out_dir = os.path.join(hive_root, "_Mutated")
+    os.makedirs(out_dir, exist_ok=True)
+    new_stem = next_mutated_stem(out_dir, base_name)
+
+    h2p_norm = mutated_h2p.replace(b"\r\n", b"\n")
+    if not h2p_norm.endswith(b"\n"):
+        h2p_norm += b"\n"
+    clap_state = (
+        b"clap\x00\x00\x00\rcom.u-he.Hive#pgm="
+        + f"{new_stem}.h2p\n".encode("utf-8")
+        + h2p_norm
+        + b"\x00\x00"
+    )
+
+    write_mutated_bwpreset_from_source(
+        bw_header, orig_state_uuid, ".clap-preset", source_stem, new_stem,
+        out_dir, clap_state, amount, preset_name, changed_count, ["hive"],
+    )
+
+
+def mutate_native_repro(presets_dir: str, preset_name: str, amount: str, is_repro5: bool) -> None:
+    """Mutate a native Repro-1 or Repro-5 CLAP .bwpreset."""
+    folder = "Repro-5" if is_repro5 else "Repro-1"
+    am_tag = b"#AM=Repro-5" if is_repro5 else b"#AM=Repro-1"
+    plugin_id = b"com.u-he.Repro-5" if is_repro5 else b"com.u-he.Repro-1"
+    synth_key = "repro5" if is_repro5 else "repro1"
+    tag = "repro-5" if is_repro5 else "repro-1"
+    h2p_roots = [USER_REPRO5_ROOT, LOCAL_REPRO5_ROOT] if is_repro5 else [USER_REPRO1_ROOT, LOCAL_REPRO1_ROOT]
+
+    repro_root = os.path.join(presets_dir, folder)
+    matched_bw = find_bwpreset([repro_root], preset_name)
+
+    h2p_raw = None
+    bw_header = None
+    orig_state_uuid: bytes | None = None
+    source_stem = ""
+
+    if matched_bw:
+        with open(matched_bw, "rb") as f:
+            raw = f.read()
+        zip_idx = raw.find(b"PK\x03\x04")
+        if zip_idx != -1:
+            bw_header = raw[:zip_idx]
+            source_stem = os.path.basename(matched_bw)[:-9]
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw[zip_idx:])) as zf:
+                    state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+                    if state_entries:
+                        orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+                        payload = zf.read(state_entries[0])
+                        am_m = re.search(re.escape(am_tag) + rb"\b", payload)
+                        if am_m:
+                            am_idx = am_m.start()
+                            meta_m = re.search(rb"/\*@meta", payload, re.IGNORECASE)
+                            start = meta_m.start() if (meta_m and meta_m.start() < am_idx) else am_idx
+                            h2p_raw = payload[start:].rstrip(b"\x00")
+            except zipfile.BadZipFile:
+                pass
+
+    if h2p_raw is None:
+        matched_h2p = find_h2p_file(h2p_roots, preset_name)
+        if matched_h2p:
+            with open(matched_h2p, "rb") as f:
+                h2p_raw = f.read()
+
+    if h2p_raw is None:
+        fail(f"{folder} preset not found: {preset_name}")
+
+    if bw_header is None or orig_state_uuid is None:
+        tmpl_bw = None
+        if os.path.isdir(repro_root):
+            for dp, _dirs, fns in os.walk(repro_root):
+                for fn in sorted(fns):
+                    if fn.lower().endswith(".bwpreset"):
+                        tmpl_bw = os.path.join(dp, fn)
+                        break
+                if tmpl_bw:
+                    break
+        if not tmpl_bw:
+            fail(f"No {folder} template .bwpreset")
+        with open(tmpl_bw, "rb") as f:
+            traw = f.read()
+        zidx = traw.find(b"PK\x03\x04")
+        if zidx == -1:
+            fail(f"Invalid {folder} template")
+        bw_header = traw[:zidx]
+        source_stem = os.path.basename(tmpl_bw)[:-9]
+        with zipfile.ZipFile(io.BytesIO(traw[zidx:])) as zf:
+            state_entries = [n for n in zf.namelist() if n.endswith(".clap-preset")]
+            if not state_entries:
+                fail("No .clap-preset in template")
+            orig_state_uuid = os.path.basename(state_entries[0]).split(".", 1)[0].encode("ascii")
+
+    mutated_h2p, changed_count, _mutated_text = mutate_h2p(h2p_raw, amount, synth=synth_key)
+    if changed_count == 0:
+        fail("No mutable params")
+
+    base_name = sanitize_filename(MUTATED_SUFFIX_RE.sub("", preset_name).strip()) or "Preset"
+    out_dir = os.path.join(repro_root, "_Mutated")
+    os.makedirs(out_dir, exist_ok=True)
+    new_stem = next_mutated_stem(out_dir, base_name)
+
+    h2p_norm = mutated_h2p.replace(b"\r\n", b"\n")
+    if not h2p_norm.endswith(b"\n"):
+        h2p_norm += b"\n"
+    clap_state = (
+        b"clap\x00\x00\x00\x10"
+        + plugin_id
+        + b"#pgm="
+        + f"{new_stem}.h2p\n".encode("utf-8")
+        + h2p_norm
+        + b"\x00\x00"
+    )
+
+    write_mutated_bwpreset_from_source(
+        bw_header, orig_state_uuid, ".clap-preset", source_stem, new_stem,
+        out_dir, clap_state, amount, preset_name, changed_count, [tag],
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Deep synth preset mutator")
     parser.add_argument("--synth", required=True)
@@ -1210,10 +1900,16 @@ def main() -> None:
 
     synth_lower = args.synth.strip().lower()
     is_ctrl_e = "ctrl-e" in synth_lower or "ctrle" in synth_lower
-    is_zebra3 = "zebra3" in synth_lower or "zebra 3" in synth_lower
+    is_zebralette3 = "zebralette3" in synth_lower or "zebralette 3" in synth_lower
+    is_zebrahz = "zebrahz" in synth_lower or "zebra hz" in synth_lower
+    is_diva = "diva" in synth_lower
+    is_hive = "hive" in synth_lower
+    is_repro1 = "repro-1" in synth_lower or "repro 1" in synth_lower or "repro1" in synth_lower
+    is_repro5 = "repro-5" in synth_lower or "repro 5" in synth_lower or "repro5" in synth_lower
+    is_zebra3 = not is_zebralette3 and not is_zebrahz and ("zebra3" in synth_lower or "zebra 3" in synth_lower)
     is_noisy2 = "noisy2" in synth_lower or "noisy 2" in synth_lower
     is_phaseplant = "phaseplant" in synth_lower or "phase plant" in synth_lower
-    if not (is_ctrl_e or is_zebra3 or is_noisy2 or is_phaseplant):
+    if not (is_ctrl_e or is_zebralette3 or is_zebrahz or is_diva or is_hive or is_repro1 or is_repro5 or is_zebra3 or is_noisy2 or is_phaseplant):
         fail(f"Unsupported synth: {args.synth}")
 
     preset_name = args.preset.strip()
@@ -1227,6 +1923,24 @@ def main() -> None:
     presets_dir = os.path.abspath(args.presets_dir)
     if is_ctrl_e:
         mutate_ctrl_e(presets_dir, preset_name, args.amount)
+        return
+    if is_zebralette3:
+        mutate_native_zebralette3(presets_dir, preset_name, args.amount)
+        return
+    if is_zebrahz:
+        mutate_native_zebrahz(presets_dir, preset_name, args.amount)
+        return
+    if is_diva:
+        mutate_native_diva(presets_dir, preset_name, args.amount)
+        return
+    if is_hive:
+        mutate_native_hive(presets_dir, preset_name, args.amount)
+        return
+    if is_repro1:
+        mutate_native_repro(presets_dir, preset_name, args.amount, is_repro5=False)
+        return
+    if is_repro5:
+        mutate_native_repro(presets_dir, preset_name, args.amount, is_repro5=True)
         return
     if is_noisy2:
         mutate_native_noisy2(presets_dir, preset_name, args.amount)
