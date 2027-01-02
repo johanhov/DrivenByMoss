@@ -2,7 +2,7 @@
 
 A custom **macOS** fork of [DrivenByMoss](https://github.com/git-moss/DrivenByMoss) by **Jürgen Moßgraber**, tailored for the **Novation Launchkey 49 Mk3** and **Bitwig Studio 6.2+**.
 
-> **Upstream & License:** Built on **DrivenByMoss 26.8.0** (Bitwig Extension API 21) and licensed under **LGPLv3** — see `LICENSE` for details. All credit for the DrivenByMoss framework goes to Jürgen Moßgraber ([mossgrabers.de](http://www.mossgrabers.de/Software/Bitwig/Bitwig.html)).
+> **Upstream & License:** Built on **DrivenByMoss 26.8.1** (Bitwig Extension API 21) and licensed under **LGPLv3** — see `LICENSE` for details. All credit for the DrivenByMoss framework goes to Jürgen Moßgraber ([mossgrabers.de](http://www.mossgrabers.de/Software/Bitwig/Bitwig.html)).
 
 > **Full button & workflow map:** See the [Quick Reference Guide (LAUNCHKEY_49_MK3_CUSTOM_GUIDE.md)](LAUNCHKEY_49_MK3_CUSTOM_GUIDE.md).
 

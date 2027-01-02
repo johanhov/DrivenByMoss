@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.controller.mackie.mcu.command.trigger;
@@ -131,6 +131,16 @@ public class AssignableCommand extends FootswitchCommand<MCUControlSurface, MCUC
                     this.masterVolumeMode.toggleControlLastParamActive ();
                 break;
 
+            case MCUConfiguration.FOOTSWITCH_TOGGLE_SCRUB:
+                if (event == ButtonEvent.DOWN)
+                    this.jogWheelCommand.toggleScrub ();
+                break;
+
+            case MCUConfiguration.FOOTSWITCH_TOGGLE_SHUTTLE:
+                if (event == ButtonEvent.DOWN)
+                    this.jogWheelCommand.toggleShuttle ();
+                break;
+
             case MCUConfiguration.FOOTSWITCH_ACTION:
                 if (event != ButtonEvent.DOWN)
                     return;
@@ -204,6 +214,12 @@ public class AssignableCommand extends FootswitchCommand<MCUControlSurface, MCUC
 
             case MCUConfiguration.CONTROL_LAST_PARAM_MASTER_FADER:
                 return this.masterVolumeMode.isControlLastParamActive ();
+
+            case MCUConfiguration.FOOTSWITCH_TOGGLE_SCRUB:
+                return this.jogWheelCommand.isScrub ();
+
+            case MCUConfiguration.FOOTSWITCH_TOGGLE_SHUTTLE:
+                return this.jogWheelCommand.isShuttle ();
 
             case AbstractConfiguration.FOOTSWITCH_UNDO:
             case AbstractConfiguration.FOOTSWITCH_TAP_TEMPO:

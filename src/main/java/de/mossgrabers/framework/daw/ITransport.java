@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.framework.daw;
@@ -381,6 +381,16 @@ public interface ITransport extends IObserverManagement
      * @param slow Change slowly
      */
     void changePosition (boolean increase, boolean slow);
+
+
+    /**
+     * Scrub the play position, if supported by the DAW the audio can be heard while scrubbing.
+     * Otherwise, the play position is changed slowly.
+     *
+     * @param amount The amount to scrub, negative values scrub to the left, positive to the right,
+     *            the absolute value is the speed
+     */
+    void scrub (int amount);
 
 
     /**

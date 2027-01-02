@@ -1,9 +1,11 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.controller.mackie.hui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
@@ -96,11 +98,12 @@ import de.mossgrabers.framework.view.Views;
 public class HUIControllerSetup extends AbstractControllerSetup<HUIControlSurface, HUIConfiguration>
 {
     /** State for button LED on. */
-    public static final int HUI_BUTTON_STATE_ON  = 127;
+    public static final int                                                  HUI_BUTTON_STATE_ON  = 127;
     /** State for button LED off. */
-    public static final int HUI_BUTTON_STATE_OFF = 0;
+    public static final int                                                  HUI_BUTTON_STATE_OFF = 0;
 
-    private final int       numHUIDevices;
+    private final int                                                        numHUIDevices;
+    private final List<JogWheelCommand<HUIControlSurface, HUIConfiguration>> jogWheelCommands     = new ArrayList<> ();
 
 
     /**
@@ -260,6 +263,8 @@ public class HUIControllerSetup extends AbstractControllerSetup<HUIControlSurfac
             final ModeManager modeManager = surface.getModeManager ();
             final ITransport t = this.model.getTransport ();
             final IApplication application = this.model.getApplication ();
+            final JogWheelCommand<HUIControlSurface, HUIConfiguration> jogWheelCommand = new JogWheelCommand<> (this.model, surface);
+            this.jogWheelCommands.add (jogWheelCommand);
 
             // Channel commands
             for (int channel = 0; channel < 8; channel++)
@@ -343,8 +348,14 @@ public class HUIControllerSetup extends AbstractControllerSetup<HUIControlSurfac
             this.addButtonHUI (surface, ButtonID.ZOOM, "Toggle", new ZoomCommand (this.model, surface), HUIControlSurface.HUI_CURSOR_MODE, surface.getConfiguration ()::isZoomState);
             this.addButtonHUI (surface, ButtonID.ARROW_RIGHT, "Right", new ZoomAndKeysCursorCommand (Direction.RIGHT, this.model, surface), HUIControlSurface.HUI_CURSOR_RIGHT);
             this.addButtonHUI (surface, ButtonID.ARROW_UP, "Up", new ZoomAndKeysCursorCommand (Direction.UP, this.model, surface), HUIControlSurface.HUI_CURSOR_UP);
-            // HUI_WHEEL_SCRUB, not supported
-            // HUI_WHEEL_SHUTTLE, not supported
+            this.addButtonHUI (surface, ButtonID.SCRUB, "Scrub", (event, velocity) -> {
+                if (event == ButtonEvent.DOWN)
+                    jogWheelCommand.toggleScrub ();
+            }, HUIControlSurface.HUI_WHEEL_SCRUB, jogWheelCommand::isScrub);
+            this.addButtonHUI (surface, ButtonID.SHUTTLE, "Shuttle", (event, velocity) -> {
+                if (event == ButtonEvent.DOWN)
+                    jogWheelCommand.toggleShuttle ();
+            }, HUIControlSurface.HUI_WHEEL_SHUTTLE, jogWheelCommand::isShuttle);
 
             // Navigation
             // HUI_TRANSPORT_TALKBACK, not supported
@@ -520,7 +531,7 @@ public class HUIControllerSetup extends AbstractControllerSetup<HUIControlSurfac
             }
             fader.bind (new WorkaroundMasterFader (this.model, surface));
 
-            surface.createRelativeKnob (ContinuousID.PLAY_POSITION, "Jog").bind (new JogWheelCommand<> (this.model, surface));
+            surface.createRelativeKnob (ContinuousID.PLAY_POSITION, "Jog").bind (this.jogWheelCommands.get (index));
         }
     }
 
@@ -614,6 +625,8 @@ public class HUIControllerSetup extends AbstractControllerSetup<HUIControlSurfac
             surface.getButton (ButtonID.ZOOM).setBounds (777.75, 750.25, 65.0, 39.75);
             surface.getButton (ButtonID.ARROW_RIGHT).setBounds (849.0, 750.25, 65.0, 39.75);
             surface.getButton (ButtonID.ARROW_UP).setBounds (777.75, 702.25, 65.0, 39.75);
+            surface.getButton (ButtonID.SCRUB).setBounds (705.0, 846.0, 65.0, 39.75);
+            surface.getButton (ButtonID.SHUTTLE).setBounds (777.75, 846.0, 65.0, 39.75);
             surface.getButton (ButtonID.REWIND).setBounds (556.0, 942.0, 65.0, 39.75);
             surface.getButton (ButtonID.FORWARD).setBounds (630.0, 942.0, 65.0, 39.75);
             surface.getButton (ButtonID.STOP).setBounds (779.0, 942.0, 65.0, 39.75);
