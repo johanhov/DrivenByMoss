@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.framework.view.sequencer;
@@ -248,7 +248,8 @@ public abstract class AbstractDrumView<S extends IControlSurface<C>, C extends C
     {
         final int playedPad = this.playColumns * y + x;
 
-        // Do not change the selection on release since another pad might have been pressed meanwhile
+        // Do not change the selection on release since another pad might have been pressed
+        // meanwhile
         if (velocity > 0)
             this.setSelectedPad (playedPad, velocity);
 

@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.controller.mackie.mcu;
@@ -165,6 +165,8 @@ public class MCUConfiguration extends AbstractConfiguration
     public static final Integer       X_TOUCH_DISPLAY_COLORS                = Integer.valueOf (NEXT_SETTING_ID + 17);
     /** A button/foot-switch assignment has changed. */
     public static final Integer       ASSIGNABLE_BUTTONS                    = Integer.valueOf (NEXT_SETTING_ID + 18);
+    /** Use the Scrub button to switch modes. */
+    public static final Integer       SCRUB_BUTTON_SWITCHES_MODES           = Integer.valueOf (NEXT_SETTING_ID + 19);
 
     /** Use a Function button to switch to previous mode. */
     public static final int           FOOTSWITCH_PREV_MODE                  = 15;
@@ -192,6 +194,10 @@ public class MCUConfiguration extends AbstractConfiguration
     public static final int           CONTROL_LAST_PARAM_MASTER_FADER       = 26;
     /** Use a Function button to execute an action. */
     public static final int           FOOTSWITCH_ACTION                     = 27;
+    /** Use a Function button to toggle scrubbing with the jog wheel. */
+    public static final int           FOOTSWITCH_TOGGLE_SCRUB               = 28;
+    /** Use a Function button to toggle shuttling with the jog wheel. */
+    public static final int           FOOTSWITCH_TOGGLE_SHUTTLE             = 29;
 
     private static final String       CATEGORY_EXTENDER_SETUP               = "Extender Setup (requires restart)";
     private static final String       CATEGORY_SEGMENT_DISPLAY              = "Segment Display";
@@ -254,7 +260,9 @@ public class MCUConfiguration extends AbstractConfiguration
         "Channel Next",
         "Last parameter (encoder)",
         "Last parameter (master fader)",
-        "Action"
+        "Action",
+        "Toggle Scrub",
+        "Toggle Shuttle"
     };
 
     /** The names of the assignable buttons / switches. */
@@ -350,6 +358,12 @@ public class MCUConfiguration extends AbstractConfiguration
         "Mackie - 7 characters"
     };
 
+    private static final String []    SCRUB_BUTTON_OPTIONS                  =
+    {
+        "Scrub/Shuttle",
+        "Switch modes"
+    };
+
     private static final String []    DISPLAY_COLORS_OPTIONS                =
     {
         "None",
@@ -394,6 +408,7 @@ public class MCUConfiguration extends AbstractConfiguration
     private boolean                   hasOnly1Fader;
     private boolean                   displayTrackNames;
     private boolean                   useVertZoomForModes;
+    private boolean                   scrubButtonSwitchesModes;
     private boolean                   useFadersAsKnobs;
     private boolean                   alwaysSendVuMeters;
     private VUMeterStyle              vuMeterStyle;
@@ -556,6 +571,13 @@ public class MCUConfiguration extends AbstractConfiguration
             this.notifyObservers (USE_VERT_ZOOM_FOR_MODES);
         });
         this.isSettingActive.add (USE_VERT_ZOOM_FOR_MODES);
+
+        final IEnumSetting scrubButtonSetting = settingsUI.getEnumSetting ("Scrub button", CATEGORY_HARDWARE_SETUP, SCRUB_BUTTON_OPTIONS, SCRUB_BUTTON_OPTIONS[0]);
+        scrubButtonSetting.addValueObserver (value -> {
+            this.scrubButtonSwitchesModes = SCRUB_BUTTON_OPTIONS[1].equals (value);
+            this.notifyObservers (SCRUB_BUTTON_SWITCHES_MODES);
+        });
+        this.isSettingActive.add (SCRUB_BUTTON_SWITCHES_MODES);
 
         this.useFadersAsKnobsSetting = settingsUI.getEnumSetting ("Use faders like editing knobs", CATEGORY_HARDWARE_SETUP, ON_OFF_OPTIONS, ON_OFF_OPTIONS[0]);
         this.useFadersAsKnobsSetting.addValueObserver (value -> {
@@ -1052,6 +1074,18 @@ public class MCUConfiguration extends AbstractConfiguration
     public boolean useVertZoomForModes ()
     {
         return this.useVertZoomForModes;
+    }
+
+
+    /**
+     * Returns true if the Scrub button should be used to change modes instead of toggling scrubbing
+     * and shuttling with the jog wheel.
+     *
+     * @return True if the Scrub button should be used to change modes
+     */
+    public boolean isScrubButtonSwitchingModes ()
+    {
+        return this.scrubButtonSwitchesModes;
     }
 
 

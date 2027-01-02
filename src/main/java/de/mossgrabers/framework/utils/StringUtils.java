@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.framework.utils;
@@ -463,8 +463,8 @@ public class StringUtils
 
 
     /**
-     * Format the given time as hours.minutes.seconds / hours.minutes.seconds.millis. Padded to 2 / 3
-     * digits.
+     * Format the given time as hours.minutes.seconds / hours.minutes.seconds.millis. Padded to 2 /
+     * 3 digits.
      *
      * @param tempo The tempo
      * @param beats The beats to format as time

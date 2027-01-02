@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.bitwig.framework.daw;
@@ -558,6 +558,16 @@ public class TransportImpl implements ITransport
         final double fraction = this.calcScrollFraction (resolution, slow);
         final double position = Math.round (this.transport.playStartPosition ().get () / fraction) * fraction;
         this.setPosition (increase ? position + fraction : Math.max (position - fraction, 0.0));
+    }
+
+
+    /** {@inheritDoc} */
+    @Override
+    public void scrub (final int amount)
+    {
+        // Scrubbing is not supported by the Bitwig API, move the play position slowly instead
+        if (amount != 0)
+            this.changePosition (amount > 0, true);
     }
 
 

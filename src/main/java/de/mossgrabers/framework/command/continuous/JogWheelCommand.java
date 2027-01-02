@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.framework.command.continuous;
@@ -28,11 +28,29 @@ import de.mossgrabers.framework.parameter.IFocusedParameter;
  */
 public class JogWheelCommand<S extends IControlSurface<C>, C extends Configuration> extends AbstractContinuousCommand<S, C>
 {
+    /** The different behaviours of the jog wheel. */
+    private enum JogMode
+    {
+        /** Move the play position. */
+        MOVE,
+        /** Scrub the play position. */
+        SCRUB,
+        /** Shuttle the play position. */
+        SHUTTLE
+    }
+
+
+    private static final int    SHUTTLE_MAX_SPEED      = 63;
+    private static final int    SHUTTLE_INTERVAL       = 100;
+
     private boolean             controlLastParamActive = false;
     private final ITransport    transport;
     private final IApplication  application;
     private final IValueChanger valueChanger;
     private int                 slowDownCounter        = 1;
+    private JogMode             jogMode                = JogMode.MOVE;
+    private int                 shuttleSpeed           = 0;
+    private boolean             isShuttling            = false;
 
 
     /**
@@ -92,6 +110,59 @@ public class JogWheelCommand<S extends IControlSurface<C>, C extends Configurati
     public boolean isControlLastParamActive ()
     {
         return this.controlLastParamActive;
+    }
+
+
+    /**
+     * Dis-/enable scrubbing with the jog wheel. Disables shuttle mode.
+     */
+    public void toggleScrub ()
+    {
+        final boolean isActive = this.isScrub ();
+        this.setJogMode (isActive ? JogMode.MOVE : JogMode.SCRUB);
+        this.surface.getDisplay ().notify ("Scrub: " + (isActive ? "Off" : "On"));
+    }
+
+
+    /**
+     * Is scrubbing with the jog wheel active?
+     *
+     * @return True if active
+     */
+    public boolean isScrub ()
+    {
+        return this.jogMode == JogMode.SCRUB;
+    }
+
+
+    /**
+     * Dis-/enable shuttling with the jog wheel. Disables scrub mode.
+     */
+    public void toggleShuttle ()
+    {
+        final boolean isActive = this.isShuttle ();
+        this.setJogMode (isActive ? JogMode.MOVE : JogMode.SHUTTLE);
+        this.surface.getDisplay ().notify ("Shuttle: " + (isActive ? "Off" : "On"));
+    }
+
+
+    /**
+     * Is shuttling with the jog wheel active?
+     *
+     * @return True if active
+     */
+    public boolean isShuttle ()
+    {
+        return this.jogMode == JogMode.SHUTTLE;
+    }
+
+
+    /**
+     * Disable scrub and shuttle mode, the jog wheel moves the play position again.
+     */
+    public void resetScrubAndShuttle ()
+    {
+        this.setJogMode (JogMode.MOVE);
     }
 
 
@@ -185,6 +256,56 @@ public class JogWheelCommand<S extends IControlSurface<C>, C extends Configurati
             return;
         }
 
-        this.transport.changePosition (this.valueChanger.isIncrease (value), this.surface.isKnobSensitivitySlow ());
+        switch (this.jogMode)
+        {
+            case SCRUB:
+                this.transport.scrub (this.valueChanger.decode (value));
+                break;
+
+            case SHUTTLE:
+                this.changeShuttleSpeed (this.valueChanger.decode (value));
+                break;
+
+            default:
+                this.transport.changePosition (this.valueChanger.isIncrease (value), this.surface.isKnobSensitivitySlow ());
+                break;
+        }
+    }
+
+
+    private void setJogMode (final JogMode jogMode)
+    {
+        this.jogMode = jogMode;
+        this.shuttleSpeed = 0;
+    }
+
+
+    /**
+     * Change the shuttle speed. A positive change speeds up a movement to the right or slows down a
+     * movement to the left, a negative change does the opposite. The play position keeps moving
+     * until the speed is back to zero.
+     *
+     * @param change The speed change
+     */
+    private void changeShuttleSpeed (final int change)
+    {
+        this.shuttleSpeed = Math.clamp (this.shuttleSpeed + (long) change, -SHUTTLE_MAX_SPEED, SHUTTLE_MAX_SPEED);
+        if (this.shuttleSpeed == 0 || this.isShuttling)
+            return;
+        this.isShuttling = true;
+        this.shuttle ();
+    }
+
+
+    private void shuttle ()
+    {
+        if (this.jogMode != JogMode.SHUTTLE || this.shuttleSpeed == 0)
+        {
+            this.isShuttling = false;
+            return;
+        }
+
+        this.transport.scrub (this.shuttleSpeed);
+        this.surface.scheduleTask (this::shuttle, SHUTTLE_INTERVAL);
     }
 }

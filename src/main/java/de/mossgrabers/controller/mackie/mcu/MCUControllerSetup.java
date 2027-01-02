@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.controller.mackie.mcu;
@@ -440,6 +440,8 @@ public class MCUControllerSetup extends AbstractControllerSetup<MCUControlSurfac
 
         });
 
+        this.configuration.addSettingObserver (MCUConfiguration.SCRUB_BUTTON_SWITCHES_MODES, () -> this.jogWheelCommand.resetScrubAndShuttle ());
+
         this.configuration.registerDeactivatedItemsHandler (this.model);
 
         this.activateBrowserObserver (Modes.BROWSER);
@@ -474,7 +476,11 @@ public class MCUControllerSetup extends AbstractControllerSetup<MCUControlSurfac
                     return isOn ? MCU_BUTTON_STATE_ON : MCU_BUTTON_STATE_OFF;
                 });
 
-                this.addButton (surface, ButtonID.SCRUB, "Scrub", new ScrubCommand (this.model, surface), 0, MCUControlSurface.MCU_SCRUB, () -> surface.getModeManager ().isActive (Modes.DEVICE_PARAMS));
+                this.addButton (surface, ButtonID.SCRUB, "Scrub", new ScrubCommand (this.model, surface, this.jogWheelCommand), 0, MCUControlSurface.MCU_SCRUB, () -> {
+                    if (this.configuration.isScrubButtonSwitchingModes ())
+                        return surface.getModeManager ().isActive (Modes.DEVICE_PARAMS);
+                    return this.jogWheelCommand.isScrub () || this.jogWheelCommand.isShuttle ();
+                });
                 this.addButton (surface, ButtonID.ARROW_LEFT, "Left", new MCUCursorCommand (Direction.LEFT, this.model, surface), 0, MCUControlSurface.MCU_ARROW_LEFT);
                 this.addButton (surface, ButtonID.ARROW_RIGHT, TAG_RIGHT, new MCUCursorCommand (Direction.RIGHT, this.model, surface), 0, MCUControlSurface.MCU_ARROW_RIGHT);
                 this.addButton (surface, ButtonID.ARROW_UP, "Up", new MCUCursorCommand (Direction.UP, this.model, surface), 0, MCUControlSurface.MCU_ARROW_UP);

@@ -1,5 +1,5 @@
 // Written by Jürgen Moßgraber - mossgrabers.de
-// (c) 2017-2026
+// (c) 2017-2027
 // Licensed under LGPLv3 - http://www.gnu.org/licenses/lgpl-3.0.txt
 
 package de.mossgrabers.controller.ni.kontrol.mkii;
@@ -104,6 +104,9 @@ public class KontrolProtocolControllerSetup extends AbstractControllerSetup<Kont
     private ModeMultiSelectCommand<KontrolProtocolControlSurface, KontrolProtocolConfiguration> switcher;
     private final int                                                                           version;
     private long                                                                                lastTriggerTime       = -1;
+    private volatile long                                                                       lastTrackChange       = 0;
+    private long                                                                                firstPressTime        = -1;
+    private int                                                                                 firstPressPosition    = -1;
 
 
     /**
@@ -240,6 +243,8 @@ public class KontrolProtocolControllerSetup extends AbstractControllerSetup<Kont
         this.configuration.addSettingObserver (KontrolProtocolConfiguration.DAW_SWITCH, this::sendDAWInfo);
 
         this.configuration.registerDeactivatedItemsHandler (this.model);
+
+        this.model.getTrackBank ().addSelectionObserver ((index, isSelected) -> this.lastTrackChange = System.currentTimeMillis ());
     }
 
 
@@ -418,6 +423,15 @@ public class KontrolProtocolControllerSetup extends AbstractControllerSetup<Kont
         }
         if (triggerTime - this.lastTriggerTime < 300)
             return;
+
+        final ModeManager modeManager = this.getSurface ().getModeManager ();
+        if (value != 0 && modeManager.isActive (Modes.DEVICE_PARAMS))
+        {
+            this.handlePluginButton (triggerTime);
+            return;
+        }
+
+        this.firstPressTime = -1;
         this.lastTriggerTime = triggerTime;
 
         // Prevent double trigger on button press/release which sends the exact same values
@@ -425,11 +439,9 @@ public class KontrolProtocolControllerSetup extends AbstractControllerSetup<Kont
         final ICursorDevice cursorDevice = this.model.getCursorDevice ();
         final boolean isNksDeviceSelected = nksDevice.doesExist () && cursorDevice.getPosition () == nksDevice.getPosition ();
 
-        // Note: There is no notification when the special NKS device mode is entered. As a
-        // workaround all switches in the same mode (between device and between volume modes)
-        // are blocked!
+        // Note: There is no reliable notification when the special NKS device mode is left. As a
+        // workaround switches between the volume modes are blocked!
 
-        final ModeManager modeManager = this.getSurface ().getModeManager ();
         final ParamsMode paramsMode = (ParamsMode) modeManager.get (Modes.DEVICE_PARAMS);
         if (value == 0)
         {
@@ -442,23 +454,49 @@ public class KontrolProtocolControllerSetup extends AbstractControllerSetup<Kont
             // Switch Device modes
             if (!isNksDeviceSelected || modeManager.isActive (Modes.VOLUME, Modes.SEND, Modes.DEVICE_LAYER))
             {
-                if (modeManager.isActive (Modes.DEVICE_PARAMS))
-                {
-                    // Prevent accidental switching to Track controls mode when coming from NKS mode
-                    if (paramsMode.isTrackOrProjectMode () || !nksDevice.doesExist () || paramsMode.getPreviouslySelectedDevice () != nksDevice.getPosition ())
-                        paramsMode.selectNextMode ();
-                }
-                else
-                {
-                    final boolean isLayerModeActive = modeManager.isActive (Modes.DEVICE_LAYER);
-                    if (!isLayerModeActive)
-                        cursorDevice.selectParent ();
+                final boolean isLayerModeActive = modeManager.isActive (Modes.DEVICE_LAYER);
+                if (!isLayerModeActive)
+                    cursorDevice.selectParent ();
 
-                    modeManager.setActive (Modes.DEVICE_PARAMS);
-                    paramsMode.enableLayerSubMode (isLayerModeActive);
-                }
+                modeManager.setActive (Modes.DEVICE_PARAMS);
+                paramsMode.enableLayerSubMode (isLayerModeActive);
             }
         }
+    }
+
+
+    /**
+     * Handle the PLUG-IN button if device mode is already active. The Kontrol sends the same
+     * message when a NKS plugin gets activated. Only a button press sends it twice (press and
+     * release).
+     *
+     * @param triggerTime The time when the message was received
+     */
+    private void handlePluginButton (final long triggerTime)
+    {
+        final ICursorDevice cursorDevice = this.model.getCursorDevice ();
+        final int position = cursorDevice.getPosition ();
+        final long duration = triggerTime - this.firstPressTime;
+
+        // Multiple messages when a NKS plugin gets activated
+        if (this.firstPressTime >= 0 && duration < 50)
+            return;
+
+        if (this.firstPressTime < 0 || duration > 500 || this.lastTrackChange >= this.firstPressTime || position != this.firstPressPosition)
+        {
+            this.firstPressTime = triggerTime;
+            this.firstPressPosition = position;
+            return;
+        }
+
+        this.firstPressTime = -1;
+
+        final ParamsMode paramsMode = (ParamsMode) this.getSurface ().getModeManager ().get (Modes.DEVICE_PARAMS);
+        final ISpecificDevice nksDevice = this.model.getSpecificDevice (DeviceID.NI_KOMPLETE);
+        if (!nksDevice.doesExist () || position != nksDevice.getPosition ())
+            paramsMode.selectNextMode ();
+        else if (paramsMode.isTrackOrProjectMode ())
+            paramsMode.enableLayerSubMode (false);
     }
 
 
