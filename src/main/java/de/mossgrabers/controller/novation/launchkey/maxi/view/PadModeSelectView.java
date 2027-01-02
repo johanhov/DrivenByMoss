@@ -86,8 +86,6 @@ public class PadModeSelectView extends AbstractView<LaunchkeyMk3ControlSurface, 
             return;
 
         final int index = note - 36;
-        if (index > 5 && index < 8)
-            return;
 
         final IDisplay display = this.surface.getDisplay ();
         if (index <= 5)
@@ -95,6 +93,16 @@ public class PadModeSelectView extends AbstractView<LaunchkeyMk3ControlSurface, 
             final SessionView view = (SessionView) this.surface.getViewManager ().get (Views.SESSION);
             view.setPadMode (index == 0 ? null : SessionView.PAD_MODES.get (index - 1));
             display.notify (PAD_MODE_NAMES[index]);
+        }
+        else if (index == 6)
+        {
+            this.model.getProject ().createSceneFromPlayingLauncherClips ();
+            display.notify ("Capture Scene");
+        }
+        else if (index == 7)
+        {
+            this.model.getTrackBank ().stop (false);
+            display.notify ("Stop All Clips");
         }
         else
         {

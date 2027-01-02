@@ -44,6 +44,7 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
     private boolean                 isAltSceneOnDown     = false;
     private final Set<Integer>      pendingPlayingNotes  = new HashSet<> ();
     private final Set<Integer>      retriggeredNotes     = new HashSet<> ();
+    private final Set<Integer>      scene1StoppedNotes   = new HashSet<> ();
 
 
     /**
@@ -144,32 +145,49 @@ public class SessionView extends AbstractSessionView<LaunchkeyMk3ControlSurface,
             }
 
             final ISlot slot = track.getSlotBank ().getItem (row);
+            final Integer noteKey = Integer.valueOf (note);
+            if (velocity == 0)
+            {
+                if (this.scene1StoppedNotes.remove (noteKey))
+                    return;
+                if (this.retriggeredNotes.remove (noteKey))
+                {
+                    slot.launch (false, false);
+                    return;
+                }
+            }
+            else if (this.isButtonCombination (ButtonID.SCENE1))
+            {
+                if (this.surface.getConfiguration ().isStopPlayingClipOnPress ())
+                {
+                    this.retriggeredNotes.add (noteKey);
+                    this.retriggerSlot (slot, false);
+                }
+                else
+                {
+                    this.scene1StoppedNotes.add (noteKey);
+                    track.stop (false);
+                }
+                return;
+            }
+
             if (!this.isAlternateFunction ())
             {
-                final Integer noteKey = Integer.valueOf (note);
                 if (velocity != 0 && (slot.isPlaying () || slot.isPlayingQueued ()))
                 {
                     this.pendingPlayingNotes.add (noteKey);
                     return;
                 }
-                if (velocity == 0)
+                if (velocity == 0 && this.pendingPlayingNotes.remove (noteKey))
                 {
-                    if (this.pendingPlayingNotes.remove (noteKey))
+                    if (this.surface.getConfiguration ().isStopPlayingClipOnPress ())
+                        track.stop (false);
+                    else
                     {
-                        if (this.surface.getConfiguration ().isStopPlayingClipOnPress ())
-                            track.stop (false);
-                        else
-                        {
-                            this.retriggerSlot (slot, false);
-                            slot.launch (false, false);
-                        }
-                        return;
-                    }
-                    if (this.retriggeredNotes.remove (noteKey))
-                    {
+                        this.retriggerSlot (slot, false);
                         slot.launch (false, false);
-                        return;
                     }
+                    return;
                 }
             }
 

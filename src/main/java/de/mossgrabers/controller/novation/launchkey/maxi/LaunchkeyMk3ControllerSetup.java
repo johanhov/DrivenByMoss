@@ -15,6 +15,7 @@ import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.Launchk
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3CaptureMidiCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3LoopCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3PlayCommand;
+import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3QuantizeCommand;
 import de.mossgrabers.controller.novation.launchkey.maxi.command.trigger.LaunchkeyMk3Scene1Command;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ColorManager;
 import de.mossgrabers.controller.novation.launchkey.maxi.controller.LaunchkeyMk3ControlSurface;
@@ -29,12 +30,12 @@ import de.mossgrabers.controller.novation.launchkey.maxi.view.BrowserView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.DeviceConfigView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.DrumConfigView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.DrumView;
+import de.mossgrabers.controller.novation.launchkey.maxi.view.LaunchQuantizationView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.PadModeSelectView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.SessionView;
 import de.mossgrabers.controller.novation.launchkey.maxi.view.UserPadView;
 import de.mossgrabers.framework.command.core.NopCommand;
 import de.mossgrabers.framework.command.trigger.application.UndoCommand;
-import de.mossgrabers.framework.command.trigger.clip.QuantizeCommand;
 import de.mossgrabers.framework.command.trigger.mode.ModeSelectCommand;
 import de.mossgrabers.framework.command.trigger.track.SelectPrevNextTrackCommand;
 import de.mossgrabers.framework.command.trigger.transport.ConfiguredRecordCommand;
@@ -242,6 +243,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
 
         viewManager.register (Views.SESSION, new SessionView (surface, this.model));
         viewManager.register (Views.CONTROL, new PadModeSelectView (surface, this.model));
+        viewManager.register (Views.CLIP_LENGTH, new LaunchQuantizationView (surface, this.model));
         viewManager.register (Views.DRUM, new DrumView (surface, this.model));
         viewManager.register (Views.PLAY, new UserPadView (surface, this.model));
         viewManager.register (Views.SHIFT, new DrumConfigView (surface, this.model));
@@ -274,7 +276,7 @@ public class LaunchkeyMk3ControllerSetup extends AbstractControllerSetup<Launchk
         this.addButton (ButtonID.REPEAT, "Repeat", new LaunchkeyMk3LoopCommand (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_LOOP, t::isLoop);
 
         this.addButton (ButtonID.NEW, "Capture MIDI", new LaunchkeyMk3CaptureMidiCommand (this.model, surface, this.midiCaptureBuffer), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CAPTURE_MIDI);
-        this.addButton (ButtonID.QUANTIZE, "Quantize", new QuantizeCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_QUANTIZE);
+        this.addButton (ButtonID.QUANTIZE, "Quantize", new LaunchkeyMk3QuantizeCommand (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_QUANTIZE);
         this.addButton (ButtonID.METRONOME, "Metronome", new MetronomeCommand<> (this.model, surface, true), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_CLICK, t::isMetronomeOn);
         this.addButton (ButtonID.UNDO, "Undo", new UndoCommand<> (this.model, surface), 15, LaunchkeyMk3ControlSurface.LAUNCHKEY_UNDO);
 
