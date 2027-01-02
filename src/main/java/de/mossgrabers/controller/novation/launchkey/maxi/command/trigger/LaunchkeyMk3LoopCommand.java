@@ -81,6 +81,27 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
             return;
         }
 
+        final int seq = ++savePollSeq;
+        final IBrowser browser = this.model.getBrowser ();
+        if (browser.isActive ())
+        {
+            // Commit the currently auditioned preset (keeping macro tweaks) and close the modal
+            // Popup Browser before attempting focus/save actions that Bitwig otherwise swallows.
+            browser.stopBrowsing (true);
+            this.surface.scheduleTask ( () -> {
+                if (seq != savePollSeq)
+                    return;
+                this.focusDeviceAndOpenSaveDialog (seq, cursorDevice);
+            }, 300);
+            return;
+        }
+
+        this.focusDeviceAndOpenSaveDialog (seq, cursorDevice);
+    }
+
+
+    private void focusDeviceAndOpenSaveDialog (final int seq, final ICursorDevice cursorDevice)
+    {
         // Move focus away from the Device Panel first so focus_or_toggle_device_panel always opens/focuses it
         // instead of toggling it closed, ensuring add_to_library saves a device .bwpreset (not a .bwtrackpreset).
         final IApplication app = this.model.getApplication ();
@@ -88,6 +109,8 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
         app.invokeAction ("focus_or_toggle_device_panel");
 
         this.surface.scheduleTask ( () -> {
+            if (seq != savePollSeq)
+                return;
             if (!cursorDevice.isPinned ())
             {
                 final IDeviceBank bank = cursorDevice.getDeviceBank ();
@@ -110,12 +133,16 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
                 cursorDevice.select ();
             }
 
-            this.surface.scheduleTask ( () -> this.openAndFillSaveDialog (cursorDevice), 80);
+            this.surface.scheduleTask ( () -> {
+                if (seq != savePollSeq)
+                    return;
+                this.openAndFillSaveDialog (seq, cursorDevice);
+            }, 80);
         }, 80);
     }
 
 
-    private void openAndFillSaveDialog (final ICursorDevice cursorDevice)
+    private void openAndFillSaveDialog (final int seq, final ICursorDevice cursorDevice)
     {
         final String origPresetName = cursorDevice.getPresetName () == null ? "" : cursorDevice.getPresetName ().trim ();
         final List<Integer> targetCollections = BrowserView.getCollectionsForPreset (origPresetName);
@@ -129,7 +156,6 @@ public class LaunchkeyMk3LoopCommand extends ToggleLoopCommand<LaunchkeyMk3Contr
 
         final String variantName = computeNextVariantName (presetsRoot, baseName);
         final long saveStartTimeMs = System.currentTimeMillis ();
-        final int seq = ++savePollSeq;
 
         this.model.getApplication ().invokeAction ("add_to_library");
         this.notifyVariant ("Save Variant:", variantName);
